@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/book/data/curriculum_seeder.dart';
+import '../../features/vocab/data/dictionary_seeder.dart';
 import '../constants/app_constants.dart';
 import 'database_schema.dart';
 
@@ -11,16 +12,21 @@ class AppDatabase {
     DatabaseFactory? databaseFactory,
     this._pathOverride,
     CurriculumPackLoader? curriculumPackLoader,
+    StarterDictionaryLoader? starterDictionaryLoader,
   }) : _databaseFactory = databaseFactory ?? sqfliteDatabaseFactoryDefault,
        _curriculumPackLoader =
-           curriculumPackLoader ?? CurriculumSeeder.loadBundledAssetPacks;
+           curriculumPackLoader ?? CurriculumSeeder.loadBundledAssetPacks,
+       _starterDictionaryLoader =
+           starterDictionaryLoader ??
+           DictionarySeeder.loadBundledStarterDictionary;
 
   final DatabaseFactory _databaseFactory;
   final String? _pathOverride;
   final CurriculumPackLoader _curriculumPackLoader;
+  final StarterDictionaryLoader _starterDictionaryLoader;
 
   Database? _database;
-  bool _seededBundledPacks = false;
+  bool _seededBundledData = false;
 
   /// Lazily opens, migrates, and idempotently seeds the SQLite [Database].
   Future<Database> get database async {
@@ -41,9 +47,9 @@ class AppDatabase {
     );
     _database = opened;
 
-    if (!_seededBundledPacks) {
-      await _seedBundledPacksSafely(opened);
-      _seededBundledPacks = true;
+    if (!_seededBundledData) {
+      await _seedBundledDataSafely(opened);
+      _seededBundledData = true;
     }
 
     return opened;
@@ -75,6 +81,10 @@ class AppDatabase {
             for (final statement in DatabaseSchema.migrateV1ToV2Statements) {
               await txn.execute(statement);
             }
+          case 3:
+            for (final statement in DatabaseSchema.migrateV2ToV3Statements) {
+              await txn.execute(statement);
+            }
           default:
             break;
         }
@@ -82,7 +92,7 @@ class AppDatabase {
     });
   }
 
-  Future<void> _seedBundledPacksSafely(Database db) async {
+  Future<void> _seedBundledDataSafely(Database db) async {
     try {
       final packs = await _curriculumPackLoader();
       if (packs.isNotEmpty) {
@@ -91,13 +101,22 @@ class AppDatabase {
     } catch (_) {
       // Allow opening DB even in headless environments where assets are not bound.
     }
+
+    try {
+      final starterJson = await _starterDictionaryLoader();
+      if (starterJson.trim().isNotEmpty) {
+        await DictionarySeeder.seedStarterData(db, starterJson: starterJson);
+      }
+    } catch (_) {
+      // Allow opening DB safely when assets are unavailable in unit tests.
+    }
   }
 
   /// Closes the underlying database connection, if open.
   Future<void> close() async {
     final current = _database;
     _database = null;
-    _seededBundledPacks = false;
+    _seededBundledData = false;
     if (current != null && current.isOpen) {
       await current.close();
     }

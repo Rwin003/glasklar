@@ -75,6 +75,7 @@ flutter:
   assets:
     - assets/curriculum/menschen_a2_1.json
     - assets/curriculum/menschen_a2_2.json
+    - assets/dictionary/starter_a1_a2.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

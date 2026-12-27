@@ -6,7 +6,7 @@ import '../entities/leitner_card.dart';
 
 /// Pure 5-box Leitner spaced-repetition scheduler.
 ///
-/// Box intervals follow the standard DeutschFlow schedule:
+/// Box intervals follow the standard Glasklar schedule:
 /// - Box 1: 1 day
 /// - Box 2: 3 days
 /// - Box 3: 7 days

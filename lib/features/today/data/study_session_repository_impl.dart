@@ -224,7 +224,7 @@ class StudySessionRepositoryImpl implements StudySessionRepository {
       final count =
           Sqflite.firstIntValue(
             await db.rawQuery(
-              'SELECT COUNT(*) FROM ${DatabaseSchema.dictionaryFtsTable}',
+              'SELECT COUNT(*) FROM ${DatabaseSchema.dictionaryEntriesTable}',
             ),
           ) ??
           0;

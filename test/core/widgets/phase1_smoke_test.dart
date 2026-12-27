@@ -20,8 +20,11 @@ import 'package:deutschflow/features/today/domain/entities/study_session.dart';
 import 'package:deutschflow/features/today/domain/repositories/study_session_repository.dart';
 import 'package:deutschflow/features/today/presentation/controllers/study_timer_controller.dart';
 import 'package:deutschflow/features/today/presentation/widgets/study_category_selector.dart';
+import 'package:deutschflow/features/vocab/domain/entities/dictionary_entry.dart';
 import 'package:deutschflow/features/vocab/domain/entities/leitner_card.dart';
+import 'package:deutschflow/features/vocab/domain/repositories/dictionary_repository.dart';
 import 'package:deutschflow/features/vocab/domain/repositories/leitner_repository.dart';
+import 'package:deutschflow/features/vocab/presentation/controllers/dictionary_controller.dart';
 import 'package:deutschflow/features/vocab/presentation/controllers/vocab_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +264,55 @@ class _FakeLeitnerRepository implements LeitnerRepository {
       const Success<void>(null);
 }
 
+class _FakeDictionaryRepository implements DictionaryRepository {
+  @override
+  Future<Result<int>> addEntryToLeitner(
+    DictionaryEntry entry, {
+    required DateTime today,
+  }) async => const Success<int>(1);
+
+  @override
+  Future<Result<int>> getEntryCount() async => const Success<int>(340);
+
+  @override
+  Future<Result<DictionaryImportResult>> importExternalSqliteDb(
+    String filePath,
+  ) async => const Success<DictionaryImportResult>(
+    DictionaryImportResult(addedCount: 0, skippedCount: 0),
+  );
+
+  @override
+  Future<Result<DictionaryEntry>> lookupWithAiAndCache(String query) async =>
+      Success<DictionaryEntry>(
+        DictionaryEntry(
+          word: query,
+          persianMeaning: 'معنی آزمایشی',
+          source: DictionarySource.aiCache,
+          updatedAt: DateTime.utc(2026, 12, 27),
+        ),
+      );
+
+  @override
+  Future<Result<List<DictionaryEntry>>> searchOffline(
+    String query, {
+    int limit = 40,
+  }) async => Success<List<DictionaryEntry>>(<DictionaryEntry>[
+    DictionaryEntry(
+      id: 1,
+      word: 'Bahnhof',
+      article: 'der',
+      plural: 'die Bahnhöfe',
+      persianMeaning: 'ایستگاه قطار',
+      source: DictionarySource.starter,
+      updatedAt: DateTime.utc(2026, 12, 27),
+    ),
+  ]);
+
+  @override
+  Future<Result<int>> upsertEntry(DictionaryEntry entry) async =>
+      const Success<int>(1);
+}
+
 void main() {
   setUp(() {
     AppTypography.useGoogleFonts = false;
@@ -380,6 +432,9 @@ void main() {
             _FakeCurriculumRepository(),
           ),
           leitnerRepositoryProvider.overrideWithValue(_FakeLeitnerRepository()),
+          dictionaryRepositoryProvider.overrideWithValue(
+            _FakeDictionaryRepository(),
+          ),
         ],
         child: const DeutschFlowApp(),
       ),
@@ -433,6 +488,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('5-Box Leitner SRS'), findsOneWidget);
     expect(find.byType(PinnedGlassHeader), findsWidgets);
+
+    // Typing in the pinned dictionary search bar swaps to FTS5 search results.
+    await tester.enterText(find.byType(TextField), 'Bahnh');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Bahnhof'), findsOneWidget);
+    expect(find.text('ایستگاه قطار'), findsOneWidget);
   });
 
   testWidgets('StudyCategorySelector shows Book, Vocab, and glass More menu', (

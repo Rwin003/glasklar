@@ -1,19 +1,23 @@
-/// Application-wide immutable constants for DeutschFlow.
+/// Application-wide immutable constants for Glasklar.
 abstract final class AppConstants {
   /// Display name of the application.
-  static const String appName = 'DeutschFlow';
+  static const String appName = 'Glasklar';
 
-  /// Default SQLite database filename.
+  /// Default SQLite database filename (kept stable across app upgrades).
   static const String databaseName = 'deutschflow.db';
 
   /// Current SQLite schema version.
-  static const int databaseVersion = 2;
+  static const int databaseVersion = 3;
 
   /// Bundled JSON curriculum packs seeded idempotently on startup/migration.
   static const List<String> bundledCurriculumAssets = <String>[
     'assets/curriculum/menschen_a2_1.json',
     'assets/curriculum/menschen_a2_2.json',
   ];
+
+  /// Bundled starter A1/A2 German-Persian dictionary asset.
+  static const String starterDictionaryAsset =
+      'assets/dictionary/starter_a1_a2.json';
 
   /// Default Gemini model identifier used for structured JSON & audio tasks.
   static const String defaultGeminiModel = 'gemini-2.5-flash';
@@ -64,5 +68,5 @@ abstract final class AppConstants {
 
   /// Sample sentence used to test German TTS playback in Settings.
   static const String ttsTestPhrase =
-      'Hallo! Willkommen bei DeutschFlow. Heute lernen wir Deutsch.';
+      'Hallo! Willkommen bei Glasklar. Heute lernen wir Deutsch.';
 }

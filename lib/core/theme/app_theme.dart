@@ -6,7 +6,7 @@ import 'app_typography.dart';
 
 /// Material 3 dark theme configured for the Cosmic Purple glassmorphism system.
 abstract final class AppTheme {
-  /// Returns the default dark [ThemeData] for DeutschFlow.
+  /// Returns the default dark [ThemeData] for Glasklar.
   static ThemeData darkTheme() {
     final colorScheme =
         ColorScheme.fromSeed(

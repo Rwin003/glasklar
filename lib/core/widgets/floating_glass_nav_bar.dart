@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
-/// Metadata for each tab in DeutschFlow's strict 4-tab navigation bar.
+/// Metadata for each tab in Glasklar's strict 4-tab navigation bar.
 class GlassNavItem {
   const GlassNavItem({
     required this.label,

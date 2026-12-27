@@ -22,15 +22,125 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _initializedKeyText = false;
   bool _obscureKey = true;
 
+  bool _isBusyDataAction = false;
+
   @override
   void dispose() {
     _apiKeyController.dispose();
     super.dispose();
   }
 
-  void _showPhase3SnackBar(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature will be wired in Phase 3.')),
+  Future<void> _handleImportDictionaryDb(
+    BuildContext context,
+    SettingsController controller,
+  ) async {
+    setState(() => _isBusyDataAction = true);
+    final result = await controller.importOfflineDictionaryDb();
+    if (!context.mounted) {
+      return;
+    }
+    setState(() => _isBusyDataAction = false);
+    result.when(
+      success: (imported) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Imported ${imported.addedCount} entries (${imported.skippedCount} skipped).',
+            ),
+          ),
+        );
+      },
+      failure: (failure) {
+        if (failure.message != 'Import cancelled.') {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(failure.message)));
+        }
+      },
+    );
+  }
+
+  Future<void> _handleExportBackup(
+    BuildContext context,
+    SettingsController controller,
+  ) async {
+    setState(() => _isBusyDataAction = true);
+    final result = await controller.exportBackupToFile();
+    if (!context.mounted) {
+      return;
+    }
+    setState(() => _isBusyDataAction = false);
+    result.when(
+      success: (fileName) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Backup saved as $fileName.')));
+      },
+      failure: (failure) {
+        if (failure.message != 'Export cancelled.') {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(failure.message)));
+        }
+      },
+    );
+  }
+
+  Future<void> _handleImportBackup(
+    BuildContext context,
+    SettingsController controller,
+  ) async {
+    final picked = await controller.pickBackupJsonFile();
+    final rawJson = picked.valueOrNull;
+    if (!context.mounted) {
+      return;
+    }
+    if (rawJson == null) {
+      final msg = picked.failureOrNull?.message;
+      if (msg != null && msg != 'Import cancelled.') {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
+      }
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceElevated,
+        title: const Text('Restore JSON Backup?'),
+        content: const Text(
+          'This will replace your current Leitner cards, study sessions, exams, and weaknesses with the backup file. Your Gemini API key will remain untouched.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+
+    setState(() => _isBusyDataAction = true);
+    final result = await controller.restoreBackupJson(rawJson);
+    if (!context.mounted) {
+      return;
+    }
+    setState(() => _isBusyDataAction = false);
+    result.when(
+      success: (summary) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(summary.toSummaryMessage())));
+      },
+      failure: (failure) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failure.message)));
+      },
     );
   }
 
@@ -354,10 +464,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            onPressed: () => _showPhase3SnackBar(
-                              context,
-                              'Offline Dictionary DB import',
-                            ),
+                            onPressed: _isBusyDataAction
+                                ? null
+                                : () => _handleImportDictionaryDb(
+                                    context,
+                                    controller,
+                                  ),
                             icon: const Icon(Icons.download_rounded),
                             label: const Text('Import Offline Dictionary DB'),
                           ),
@@ -367,10 +479,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           children: <Widget>[
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => _showPhase3SnackBar(
-                                  context,
-                                  'JSON Backup export',
-                                ),
+                                onPressed: _isBusyDataAction
+                                    ? null
+                                    : () => _handleExportBackup(
+                                        context,
+                                        controller,
+                                      ),
                                 icon: const Icon(Icons.upload_file_rounded),
                                 label: const Text('Export JSON'),
                               ),
@@ -378,10 +492,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => _showPhase3SnackBar(
-                                  context,
-                                  'JSON Backup restore',
-                                ),
+                                onPressed: _isBusyDataAction
+                                    ? null
+                                    : () => _handleImportBackup(
+                                        context,
+                                        controller,
+                                      ),
                                 icon: const Icon(Icons.restore_rounded),
                                 label: const Text('Import JSON'),
                               ),

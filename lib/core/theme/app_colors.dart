@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Cosmic Purple + iOS Glassmorphism color tokens for DeutschFlow.
+/// Cosmic Purple + iOS Glassmorphism color tokens for Glasklar.
 abstract final class AppColors {
   // Base canvas
   static const Color background = Color(0xFF0B0B0F);

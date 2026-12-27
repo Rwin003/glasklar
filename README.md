@@ -1,4 +1,4 @@
-# DeutschFlow
+# Glasklar
 
 An offline-first Android application built with **Flutter (Dart)** for learning German based on the **Menschen A2.1** textbook (architected to scale to A2.2, B1, and beyond), featuring a Cosmic Purple glassmorphism UI, clean BiDi (German LTR / Persian RTL) typography, a 5-box Leitner SRS engine, SQLite FTS5 dictionary, and Google Gemini AI practice.
 

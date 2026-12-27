@@ -1,8 +1,32 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/error/failure.dart';
+import '../../../../core/error/result.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/date_utils.dart';
+import '../../../book/presentation/controllers/book_controller.dart';
 import '../../../today/presentation/controllers/today_dashboard_controller.dart';
+import '../../../vocab/domain/entities/dictionary_entry.dart';
+import '../../../vocab/presentation/controllers/dictionary_controller.dart';
+import '../../../vocab/presentation/controllers/vocab_controller.dart';
+import '../../data/backup_service_impl.dart';
+import '../../domain/entities/backup_payload.dart';
+import '../../domain/services/backup_service.dart';
+
+/// Provides JSON backup export and transactional restore services.
+final backupServiceProvider = Provider<BackupService>((ref) {
+  return BackupServiceImpl(
+    appDatabase: ref.watch(appDatabaseProvider),
+    preferences: ref.watch(preferencesServiceProvider),
+  );
+});
 
 /// Immutable state backing the Settings screen.
 class SettingsState {
@@ -302,6 +326,125 @@ class SettingsController extends AsyncNotifier<SettingsState> {
     state = AsyncData<SettingsState>(
       current.copyWith(weeklyExamReminderEnabled: enabled),
     );
+  }
+
+  /// Opens a `.db`/`.sqlite` file picker and imports entries into the FTS5 dictionary.
+  Future<Result<DictionaryImportResult>> importOfflineDictionaryDb() async {
+    File? tempFile;
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const <String>['db', 'sqlite', 'sqlite3'],
+      );
+      if (file == null) {
+        return const Err<DictionaryImportResult>(
+          ValidationFailure(message: 'Import cancelled.'),
+        );
+      }
+
+      String? dbPath = file.path;
+      if (dbPath == null || dbPath.isEmpty) {
+        final bytes = await file.readAsBytes();
+        final tempDir = await getTemporaryDirectory();
+        tempFile = File(
+          p.join(
+            tempDir.path,
+            'import_dict_${DateTime.now().millisecondsSinceEpoch}.db',
+          ),
+        );
+        await tempFile.writeAsBytes(bytes, flush: true);
+        dbPath = tempFile.path;
+      }
+
+      final result = await ref
+          .read(dictionaryRepositoryProvider)
+          .importExternalSqliteDb(dbPath);
+      if (result.isSuccess) {
+        ref.invalidate(dictionaryWordCountProvider);
+      }
+      return result;
+    } catch (e) {
+      return Err<DictionaryImportResult>(
+        StorageFailure(
+          message: 'Could not read the selected SQLite dictionary file.',
+          cause: e,
+        ),
+      );
+    } finally {
+      if (tempFile != null && await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    }
+  }
+
+  /// Exports study progress (excluding secrets) to a user-selected JSON file.
+  Future<Result<String>> exportBackupToFile() async {
+    final backupResult = await ref
+        .read(backupServiceProvider)
+        .exportBackupJson();
+    final json = backupResult.valueOrNull;
+    if (json == null) {
+      return Err<String>(backupResult.failureOrNull!);
+    }
+
+    try {
+      final dateKey = AppDateUtils.formatIsoDate(DateTime.now());
+      final fileName = 'glasklar_backup_$dateKey.json';
+      final savedPath = await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: utf8.encode(json),
+      );
+      if (savedPath == null) {
+        return const Err<String>(
+          ValidationFailure(message: 'Export cancelled.'),
+        );
+      }
+      return Success<String>(fileName);
+    } catch (e) {
+      return Err<String>(
+        StorageFailure(message: 'Could not save backup file.', cause: e),
+      );
+    }
+  }
+
+  /// Picks a JSON backup file and returns its decoded string for confirmation.
+  Future<Result<String>> pickBackupJsonFile() async {
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const <String>['json'],
+      );
+      if (file == null) {
+        return const Err<String>(
+          ValidationFailure(message: 'Import cancelled.'),
+        );
+      }
+      final bytes = await file.readAsBytes();
+      return Success<String>(utf8.decode(bytes));
+    } catch (e) {
+      return Err<String>(
+        StorageFailure(
+          message: 'Could not read the selected backup file.',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  /// Restores a previously validated JSON backup string and refreshes providers.
+  Future<Result<BackupRestoreSummary>> restoreBackupJson(String rawJson) async {
+    final result = await ref
+        .read(backupServiceProvider)
+        .restoreBackupJson(rawJson);
+    if (result.isSuccess) {
+      ref.invalidate(todayDashboardProvider);
+      ref.invalidate(bookControllerProvider);
+      ref.invalidate(activeBookLektionsProvider);
+      ref.invalidate(vocabControllerProvider);
+      ref.invalidate(dictionaryWordCountProvider);
+      ref.invalidateSelf();
+    }
+    return result;
   }
 }
 
