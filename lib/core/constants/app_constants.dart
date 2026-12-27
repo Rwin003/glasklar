@@ -7,7 +7,13 @@ abstract final class AppConstants {
   static const String databaseName = 'deutschflow.db';
 
   /// Current SQLite schema version.
-  static const int databaseVersion = 1;
+  static const int databaseVersion = 2;
+
+  /// Bundled JSON curriculum packs seeded idempotently on startup/migration.
+  static const List<String> bundledCurriculumAssets = <String>[
+    'assets/curriculum/menschen_a2_1.json',
+    'assets/curriculum/menschen_a2_2.json',
+  ];
 
   /// Default Gemini model identifier used for structured JSON & audio tasks.
   static const String defaultGeminiModel = 'gemini-2.5-flash';

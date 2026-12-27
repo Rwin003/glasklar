@@ -1,8 +1,17 @@
+import 'dart:io';
+
 import 'package:deutschflow/core/database/app_database.dart';
 import 'package:deutschflow/core/database/database_schema.dart';
-import 'package:deutschflow/core/database/database_seeder.dart';
+import 'package:deutschflow/features/book/data/curriculum_seeder.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+Future<List<String>> _loadLocalAssetPacks() async {
+  return <String>[
+    await File('assets/curriculum/menschen_a2_1.json').readAsString(),
+    await File('assets/curriculum/menschen_a2_2.json').readAsString(),
+  ];
+}
 
 void main() {
   late AppDatabase appDatabase;
@@ -15,6 +24,7 @@ void main() {
     appDatabase = AppDatabase(
       databaseFactory: databaseFactoryFfi,
       pathOverride: inMemoryDatabasePath,
+      curriculumPackLoader: _loadLocalAssetPacks,
     );
   });
 
@@ -22,7 +32,7 @@ void main() {
     await appDatabase.close();
   });
 
-  test('creates all 7 required tables including FTS5 dictionary', () async {
+  test('creates all 8 tables including book_vocab and FTS5 dictionary', () async {
     final db = await appDatabase.database;
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type IN ('table', 'virtual table')",
@@ -34,6 +44,7 @@ void main() {
       containsAll(<String>[
         DatabaseSchema.booksTable,
         DatabaseSchema.lektionsTable,
+        DatabaseSchema.bookVocabTable,
         DatabaseSchema.leitnerCardsTable,
         DatabaseSchema.dictionaryFtsTable,
         DatabaseSchema.studySessionsTable,
@@ -43,26 +54,36 @@ void main() {
     );
   });
 
-  test('seeds Menschen A2.1 with 12 Lektions idempotently', () async {
+  test('seeds Menschen A2.1 and A2.2 from JSON assets idempotently', () async {
     final db = await appDatabase.database;
 
-    // Invoke seeder a second time to verify idempotency.
-    await DatabaseSeeder.seedInitialCurriculum(db);
+    // Seed again to verify idempotency.
+    final packs = await _loadLocalAssetPacks();
+    final reseed = await CurriculumSeeder.seedRawJsonPacks(db, packs);
+    expect(reseed.isSuccess, isTrue);
 
-    final books = await db.query(DatabaseSchema.booksTable);
-    expect(books, hasLength(1));
-    expect(books.first['title'], 'Menschen A2.1');
-    expect(books.first['level'], 'A2.1');
-    expect(books.first['is_active'], 1);
+    final books = await db.query(
+      DatabaseSchema.booksTable,
+      orderBy: 'sort_order ASC',
+    );
+    expect(books, hasLength(2));
+    expect(books[0]['title'], 'Menschen A2.1');
+    expect(books[0]['level'], 'A2.1');
+    expect(books[0]['is_active'], 1);
+    expect(books[1]['title'], 'Menschen A2.2');
+    expect(books[1]['level'], 'A2.2');
+    expect(books[1]['is_active'], 0);
 
     final lektions = await db.query(
       DatabaseSchema.lektionsTable,
       orderBy: 'number ASC',
     );
-    expect(lektions, hasLength(12));
+    expect(lektions, hasLength(24));
     expect(lektions.first['number'], 1);
-    expect(lektions.last['number'], 12);
-    expect(lektions.first['title'], 'Was für ein Mensch ist er?');
+    expect(lektions.last['number'], 24);
+
+    final vocabRows = await db.query(DatabaseSchema.bookVocabTable);
+    expect(vocabRows.length, greaterThanOrEqualTo(144));
   });
 
   test('supports FTS5 MATCH queries for German umlauts and Persian', () async {

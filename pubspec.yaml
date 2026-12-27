@@ -47,6 +47,7 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
   intl: ^0.20.3
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +71,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/curriculum/menschen_a2_1.json
+    - assets/curriculum/menschen_a2_2.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

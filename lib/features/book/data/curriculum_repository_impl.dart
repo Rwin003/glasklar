@@ -1,0 +1,465 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/database/database_schema.dart';
+import '../../../core/error/failure.dart';
+import '../../../core/error/result.dart';
+import '../domain/entities/book_entities.dart';
+import '../domain/entities/curriculum_book_pack.dart';
+import '../domain/repositories/curriculum_repository.dart';
+import 'curriculum_seeder.dart';
+
+/// SQLite-backed implementation of [CurriculumRepository].
+class CurriculumRepositoryImpl implements CurriculumRepository {
+  const CurriculumRepositoryImpl(this._appDatabase);
+
+  final AppDatabase _appDatabase;
+
+  @override
+  Future<Result<List<Book>>> getBooks() async {
+    try {
+      final db = await _appDatabase.database;
+      final rows = await db.rawQuery('''
+        SELECT
+          b.id,
+          b.book_key,
+          b.title,
+          b.level,
+          b.sort_order,
+          b.is_active,
+          COUNT(l.id) AS total_count,
+          COALESCE(SUM(CASE WHEN l.is_completed = 1 THEN 1 ELSE 0 END), 0) AS completed_count
+        FROM ${DatabaseSchema.booksTable} b
+        LEFT JOIN ${DatabaseSchema.lektionsTable} l ON l.book_id = b.id
+        GROUP BY b.id
+        ORDER BY b.sort_order ASC, b.id ASC
+      ''');
+
+      final books = rows
+          .map(
+            (row) => Book(
+              id: row['id'] as int,
+              bookKey: row['book_key'] as String?,
+              title: row['title'] as String? ?? '',
+              cefrLevel: row['level'] as String? ?? 'A2.1',
+              sortOrder: row['sort_order'] as int? ?? 0,
+              isActive: (row['is_active'] as int? ?? 0) == 1,
+              completedCount: row['completed_count'] as int? ?? 0,
+              totalCount: row['total_count'] as int? ?? 0,
+            ),
+          )
+          .toList();
+      return Success<List<Book>>(books);
+    } catch (e) {
+      return Err<List<Book>>(
+        DatabaseFailure(message: 'Failed to load textbooks.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<int>> setActiveBook(int bookId) async {
+    try {
+      final db = await _appDatabase.database;
+      final firstLektion = await db.transaction<int>((txn) async {
+        await txn.update(DatabaseSchema.booksTable, <String, Object?>{
+          'is_active': 0,
+        });
+        await txn.update(
+          DatabaseSchema.booksTable,
+          <String, Object?>{'is_active': 1},
+          where: 'id = ?',
+          whereArgs: <Object?>[bookId],
+        );
+
+        final incomplete = await txn.query(
+          DatabaseSchema.lektionsTable,
+          columns: const <String>['number'],
+          where: 'book_id = ? AND is_completed = 0',
+          whereArgs: <Object?>[bookId],
+          orderBy: 'number ASC',
+          limit: 1,
+        );
+        if (incomplete.isNotEmpty) {
+          return incomplete.first['number'] as int;
+        }
+        final first = await txn.query(
+          DatabaseSchema.lektionsTable,
+          columns: const <String>['number'],
+          where: 'book_id = ?',
+          whereArgs: <Object?>[bookId],
+          orderBy: 'number ASC',
+          limit: 1,
+        );
+        return first.isNotEmpty ? first.first['number'] as int : 1;
+      });
+      return Success<int>(firstLektion);
+    } catch (e) {
+      return Err<int>(
+        DatabaseFailure(message: 'Failed to switch active textbook.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<List<Lektion>>> getLektionsForBook(int bookId) async {
+    try {
+      final db = await _appDatabase.database;
+      final rows = await db.rawQuery(
+        '''
+        SELECT
+          l.id,
+          l.book_id,
+          l.number,
+          l.title,
+          l.grammar_topics_json,
+          l.roleplay_scenario,
+          l.is_completed,
+          COUNT(v.id) AS vocab_count
+        FROM ${DatabaseSchema.lektionsTable} l
+        LEFT JOIN ${DatabaseSchema.bookVocabTable} v ON v.lektion_id = l.id
+        WHERE l.book_id = ?
+        GROUP BY l.id
+        ORDER BY l.number ASC
+        ''',
+        <Object?>[bookId],
+      );
+      return Success<List<Lektion>>(rows.map(_mapLektion).toList());
+    } catch (e) {
+      return Err<List<Lektion>>(
+        DatabaseFailure(message: 'Failed to load Lektions.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<Lektion?>> getLektionById(int lektionId) async {
+    try {
+      final db = await _appDatabase.database;
+      final rows = await db.rawQuery(
+        '''
+        SELECT
+          l.id,
+          l.book_id,
+          l.number,
+          l.title,
+          l.grammar_topics_json,
+          l.roleplay_scenario,
+          l.is_completed,
+          COUNT(v.id) AS vocab_count
+        FROM ${DatabaseSchema.lektionsTable} l
+        LEFT JOIN ${DatabaseSchema.bookVocabTable} v ON v.lektion_id = l.id
+        WHERE l.id = ?
+        GROUP BY l.id
+        LIMIT 1
+        ''',
+        <Object?>[lektionId],
+      );
+      if (rows.isEmpty) {
+        return const Success<Lektion?>(null);
+      }
+      return Success<Lektion?>(_mapLektion(rows.first));
+    } catch (e) {
+      return Err<Lektion?>(
+        DatabaseFailure(message: 'Failed to load Lektion details.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> setLektionCompleted({
+    required int lektionId,
+    required bool isCompleted,
+  }) async {
+    try {
+      final db = await _appDatabase.database;
+      await db.update(
+        DatabaseSchema.lektionsTable,
+        <String, Object?>{'is_completed': isCompleted ? 1 : 0},
+        where: 'id = ?',
+        whereArgs: <Object?>[lektionId],
+      );
+      return const Success<void>(null);
+    } catch (e) {
+      return Err<void>(
+        DatabaseFailure(message: 'Failed to update Lektion status.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<List<BookVocabItem>>> getVocabForLektion(int lektionId) async {
+    try {
+      final db = await _appDatabase.database;
+      final rows = await db.query(
+        DatabaseSchema.bookVocabTable,
+        where: 'lektion_id = ?',
+        whereArgs: <Object?>[lektionId],
+        orderBy: 'id ASC',
+      );
+      final items = rows
+          .map(
+            (row) => BookVocabItem(
+              id: row['id'] as int,
+              lektionId: row['lektion_id'] as int,
+              word: row['word'] as String? ?? '',
+              article: row['article'] as String?,
+              plural: row['plural'] as String?,
+              verbForms: row['verb_forms'] as String?,
+              persianMeaning: row['persian_meaning'] as String? ?? '',
+              exampleDe: row['example_de'] as String?,
+              exampleFa: row['example_fa'] as String?,
+            ),
+          )
+          .toList();
+      return Success<List<BookVocabItem>>(items);
+    } catch (e) {
+      return Err<List<BookVocabItem>>(
+        DatabaseFailure(
+          message: 'Failed to load vocabulary for Lektion.',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<int>> importBookPack(
+    CurriculumBookPack pack, {
+    bool setActive = true,
+  }) async {
+    final db = await _appDatabase.database;
+    final seeded = await CurriculumSeeder.upsertBookPack(
+      db,
+      pack,
+      activateIfFirst: true,
+    );
+    final bookId = seeded.valueOrNull;
+    if (bookId == null) {
+      return seeded;
+    }
+    if (setActive) {
+      final activated = await setActiveBook(bookId);
+      if (!activated.isSuccess) {
+        return Err<int>(activated.failureOrNull!);
+      }
+    }
+    return Success<int>(bookId);
+  }
+
+  @override
+  Future<Result<int>> createCustomBook({
+    required String title,
+    required String cefrLevel,
+    bool setActive = true,
+  }) async {
+    final trimmedTitle = title.trim();
+    final trimmedLevel = cefrLevel.trim();
+    if (trimmedTitle.isEmpty || trimmedLevel.isEmpty) {
+      return const Err<int>(
+        ValidationFailure(message: 'Title and CEFR level are required.'),
+      );
+    }
+    try {
+      final db = await _appDatabase.database;
+      final slug =
+          'custom_${DateTime.now().millisecondsSinceEpoch}_${trimmedTitle.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+      final maxOrder =
+          Sqflite.firstIntValue(
+            await db.rawQuery(
+              'SELECT COALESCE(MAX(sort_order), 0) FROM ${DatabaseSchema.booksTable}',
+            ),
+          ) ??
+          0;
+      final bookId = await db.insert(
+        DatabaseSchema.booksTable,
+        <String, Object?>{
+          'book_key': slug,
+          'title': trimmedTitle,
+          'level': trimmedLevel,
+          'sort_order': maxOrder + 1,
+          'is_active': 0,
+        },
+      );
+      if (setActive) {
+        await setActiveBook(bookId);
+      }
+      return Success<int>(bookId);
+    } catch (e) {
+      return Err<int>(
+        DatabaseFailure(message: 'Failed to create custom textbook.', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<int>> addCustomLektion({
+    required int bookId,
+    required int number,
+    required String title,
+    required List<String> grammarTopics,
+    required String roleplayScenario,
+  }) async {
+    final trimmedTitle = title.trim();
+    if (number <= 0 || trimmedTitle.isEmpty) {
+      return const Err<int>(
+        ValidationFailure(
+          message: 'Lektion number must be positive and title is required.',
+        ),
+      );
+    }
+    try {
+      final db = await _appDatabase.database;
+      final id = await db.insert(
+        DatabaseSchema.lektionsTable,
+        <String, Object?>{
+          'book_id': bookId,
+          'number': number,
+          'title': trimmedTitle,
+          'grammar_topics_json': jsonEncode(grammarTopics),
+          'roleplay_scenario': roleplayScenario.trim(),
+          'is_completed': 0,
+        },
+      );
+      return Success<int>(id);
+    } catch (e) {
+      return Err<int>(
+        DatabaseFailure(
+          message: 'Could not add Lektion $number (check if number exists).',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<StudyCurriculumContext>> getStudyCurriculumContext(
+    int currentLektionNumber,
+  ) async {
+    try {
+      final booksResult = await getBooks();
+      final books = booksResult.valueOrNull;
+      if (books == null) {
+        return Err<StudyCurriculumContext>(booksResult.failureOrNull!);
+      }
+      if (books.isEmpty) {
+        return const Success<StudyCurriculumContext>(
+          StudyCurriculumContext(
+            activeBookTitle: 'Menschen A2.1',
+            cefrLevel: 'A2.1',
+            currentLektionNumber: 1,
+            grammarTopics: <String>[],
+            keyVocabulary: <String>[],
+            masteredPriorBooks: <String>[],
+          ),
+        );
+      }
+
+      final activeBook = books.firstWhere(
+        (book) => book.isActive,
+        orElse: () => books.first,
+      );
+
+      final masteredPriorBooks = books
+          .where(
+            (book) =>
+                book.id != activeBook.id &&
+                book.sortOrder <= activeBook.sortOrder &&
+                book.isFullyCompleted,
+          )
+          .map((book) => '${book.title} (${book.cefrLevel})')
+          .toList();
+
+      final db = await _appDatabase.database;
+      final lektionRows = await db.query(
+        DatabaseSchema.lektionsTable,
+        where: 'book_id = ? AND number <= ?',
+        whereArgs: <Object?>[activeBook.id, currentLektionNumber],
+        orderBy: 'number ASC',
+      );
+
+      final grammarSet = <String>{};
+      final lektionIds = <int>[];
+      for (final row in lektionRows) {
+        lektionIds.add(row['id'] as int);
+        for (final topic in _decodeGrammarTopics(
+          row['grammar_topics_json'] as String?,
+        )) {
+          grammarSet.add(topic);
+        }
+      }
+
+      final vocabList = <String>[];
+      if (lektionIds.isNotEmpty) {
+        final placeholders = List<String>.filled(
+          lektionIds.length,
+          '?',
+        ).join(',');
+        final vocabRows = await db.rawQuery(
+          'SELECT word, article FROM ${DatabaseSchema.bookVocabTable} '
+          'WHERE lektion_id IN ($placeholders) ORDER BY id ASC',
+          lektionIds,
+        );
+        for (final row in vocabRows) {
+          final word = row['word'] as String? ?? '';
+          final article = row['article'] as String?;
+          if (word.isNotEmpty) {
+            vocabList.add(
+              article == null || article.isEmpty ? word : '$article $word',
+            );
+          }
+        }
+      }
+
+      return Success<StudyCurriculumContext>(
+        StudyCurriculumContext(
+          activeBookTitle: activeBook.title,
+          cefrLevel: activeBook.cefrLevel,
+          currentLektionNumber: currentLektionNumber,
+          grammarTopics: grammarSet.toList(),
+          keyVocabulary: vocabList,
+          masteredPriorBooks: masteredPriorBooks,
+        ),
+      );
+    } catch (e) {
+      return Err<StudyCurriculumContext>(
+        DatabaseFailure(
+          message: 'Failed to build study curriculum context.',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  Lektion _mapLektion(Map<String, Object?> row) {
+    return Lektion(
+      id: row['id'] as int,
+      bookId: row['book_id'] as int,
+      number: row['number'] as int? ?? 1,
+      title: row['title'] as String? ?? '',
+      grammarTopics: _decodeGrammarTopics(
+        row['grammar_topics_json'] as String?,
+      ),
+      roleplayScenario: row['roleplay_scenario'] as String? ?? '',
+      isCompleted: (row['is_completed'] as int? ?? 0) == 1,
+      vocabCount: row['vocab_count'] as int? ?? 0,
+    );
+  }
+
+  List<String> _decodeGrammarTopics(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) {
+      return const <String>[];
+    }
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is List) {
+        return decoded.whereType<String>().toList();
+      }
+    } catch (_) {
+      // Ignore malformed JSON gracefully.
+    }
+    return const <String>[];
+  }
+}

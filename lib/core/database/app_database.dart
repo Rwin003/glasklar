@@ -1,21 +1,28 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../features/book/data/curriculum_seeder.dart';
 import '../constants/app_constants.dart';
 import 'database_schema.dart';
-import 'database_seeder.dart';
 
 /// Injectable SQLite database manager with FTS5 support and versioned migrations.
 class AppDatabase {
-  AppDatabase({DatabaseFactory? databaseFactory, this._pathOverride})
-    : _databaseFactory = databaseFactory ?? sqfliteDatabaseFactoryDefault;
+  AppDatabase({
+    DatabaseFactory? databaseFactory,
+    this._pathOverride,
+    CurriculumPackLoader? curriculumPackLoader,
+  }) : _databaseFactory = databaseFactory ?? sqfliteDatabaseFactoryDefault,
+       _curriculumPackLoader =
+           curriculumPackLoader ?? CurriculumSeeder.loadBundledAssetPacks;
 
   final DatabaseFactory _databaseFactory;
   final String? _pathOverride;
+  final CurriculumPackLoader _curriculumPackLoader;
 
   Database? _database;
+  bool _seededBundledPacks = false;
 
-  /// Lazily opens and returns the initialized SQLite [Database] instance.
+  /// Lazily opens, migrates, and idempotently seeds the SQLite [Database].
   Future<Database> get database async {
     final existing = _database;
     if (existing != null && existing.isOpen) {
@@ -33,6 +40,12 @@ class AppDatabase {
       ),
     );
     _database = opened;
+
+    if (!_seededBundledPacks) {
+      await _seedBundledPacksSafely(opened);
+      _seededBundledPacks = true;
+    }
+
     return opened;
   }
 
@@ -50,18 +63,33 @@ class AppDatabase {
       for (final statement in DatabaseSchema.createStatements) {
         await txn.execute(statement);
       }
-      await DatabaseSeeder.seedInitialCurriculum(txn);
     });
   }
 
   /// Applies incremental schema migrations between [oldVersion] and [newVersion].
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Future schema migrations (v2, v3, ...) will be handled sequentially here.
-    for (var version = oldVersion + 1; version <= newVersion; version++) {
-      switch (version) {
-        default:
-          break;
+    await db.transaction((txn) async {
+      for (var version = oldVersion + 1; version <= newVersion; version++) {
+        switch (version) {
+          case 2:
+            for (final statement in DatabaseSchema.migrateV1ToV2Statements) {
+              await txn.execute(statement);
+            }
+          default:
+            break;
+        }
       }
+    });
+  }
+
+  Future<void> _seedBundledPacksSafely(Database db) async {
+    try {
+      final packs = await _curriculumPackLoader();
+      if (packs.isNotEmpty) {
+        await CurriculumSeeder.seedRawJsonPacks(db, packs);
+      }
+    } catch (_) {
+      // Allow opening DB even in headless environments where assets are not bound.
     }
   }
 
@@ -69,6 +97,7 @@ class AppDatabase {
   Future<void> close() async {
     final current = _database;
     _database = null;
+    _seededBundledPacks = false;
     if (current != null && current.isOpen) {
       await current.close();
     }

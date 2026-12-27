@@ -11,9 +11,16 @@ import 'package:deutschflow/core/widgets/article_badge.dart';
 import 'package:deutschflow/core/widgets/bidi_text.dart';
 import 'package:deutschflow/core/widgets/floating_glass_nav_bar.dart';
 import 'package:deutschflow/core/widgets/glass_card.dart';
+import 'package:deutschflow/features/book/domain/entities/book_entities.dart';
+import 'package:deutschflow/features/book/domain/entities/curriculum_book_pack.dart';
+import 'package:deutschflow/features/book/domain/repositories/curriculum_repository.dart';
+import 'package:deutschflow/features/book/presentation/controllers/book_controller.dart';
 import 'package:deutschflow/features/today/domain/entities/study_session.dart';
 import 'package:deutschflow/features/today/domain/repositories/study_session_repository.dart';
 import 'package:deutschflow/features/today/presentation/controllers/study_timer_controller.dart';
+import 'package:deutschflow/features/vocab/domain/entities/leitner_card.dart';
+import 'package:deutschflow/features/vocab/domain/repositories/leitner_repository.dart';
+import 'package:deutschflow/features/vocab/presentation/controllers/vocab_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,6 +120,143 @@ class _FakeStudySessionRepository implements StudySessionRepository {
   @override
   Future<Result<int>> insertSession(StudySession session) async =>
       const Success<int>(1);
+}
+
+class _FakeCurriculumRepository implements CurriculumRepository {
+  @override
+  Future<Result<int>> addCustomLektion({
+    required int bookId,
+    required int number,
+    required String title,
+    required List<String> grammarTopics,
+    required String roleplayScenario,
+  }) async => const Success<int>(1);
+
+  @override
+  Future<Result<int>> createCustomBook({
+    required String title,
+    required String cefrLevel,
+    bool setActive = true,
+  }) async => const Success<int>(2);
+
+  @override
+  Future<Result<List<Book>>> getBooks() async =>
+      const Success<List<Book>>(<Book>[
+        Book(
+          id: 1,
+          bookKey: 'menschen_a2_1',
+          title: 'Menschen A2.1',
+          cefrLevel: 'A2.1',
+          sortOrder: 1,
+          isActive: true,
+          completedCount: 1,
+          totalCount: 12,
+        ),
+      ]);
+
+  @override
+  Future<Result<Lektion?>> getLektionById(int lektionId) async =>
+      const Success<Lektion?>(null);
+
+  @override
+  Future<Result<List<Lektion>>> getLektionsForBook(int bookId) async =>
+      const Success<List<Lektion>>(<Lektion>[
+        Lektion(
+          id: 1,
+          bookId: 1,
+          number: 1,
+          title: 'Was für ein Mensch ist er?',
+          grammarTopics: <String>['Nebensätze mit weil'],
+          roleplayScenario: '',
+          isCompleted: false,
+          vocabCount: 6,
+        ),
+      ]);
+
+  @override
+  Future<Result<StudyCurriculumContext>> getStudyCurriculumContext(
+    int currentLektionNumber,
+  ) async => const Success<StudyCurriculumContext>(
+    StudyCurriculumContext(
+      activeBookTitle: 'Menschen A2.1',
+      cefrLevel: 'A2.1',
+      currentLektionNumber: 1,
+      grammarTopics: <String>[],
+      keyVocabulary: <String>[],
+      masteredPriorBooks: <String>[],
+    ),
+  );
+
+  @override
+  Future<Result<List<BookVocabItem>>> getVocabForLektion(int lektionId) async =>
+      const Success<List<BookVocabItem>>(<BookVocabItem>[]);
+
+  @override
+  Future<Result<int>> importBookPack(
+    CurriculumBookPack pack, {
+    bool setActive = true,
+  }) async => const Success<int>(2);
+
+  @override
+  Future<Result<int>> setActiveBook(int bookId) async => const Success<int>(1);
+
+  @override
+  Future<Result<void>> setLektionCompleted({
+    required int lektionId,
+    required bool isCompleted,
+  }) async => const Success<void>(null);
+}
+
+class _FakeLeitnerRepository implements LeitnerRepository {
+  @override
+  Future<Result<int>> addCard(LeitnerCard card) async => const Success<int>(1);
+
+  @override
+  Future<Result<LeitnerCard>> applyReview({
+    required LeitnerCard card,
+    required bool known,
+    required DateTime today,
+  }) async => Success<LeitnerCard>(card);
+
+  @override
+  Future<Result<void>> deleteCard(int cardId) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<List<LeitnerBoxSummary>>> getBoxSummaries(
+    String todayIso,
+  ) async => const Success<List<LeitnerBoxSummary>>(<LeitnerBoxSummary>[
+    LeitnerBoxSummary(box: 1, intervalDays: 1, totalCount: 3, dueCount: 2),
+    LeitnerBoxSummary(box: 2, intervalDays: 3, totalCount: 0, dueCount: 0),
+    LeitnerBoxSummary(box: 3, intervalDays: 7, totalCount: 0, dueCount: 0),
+    LeitnerBoxSummary(box: 4, intervalDays: 14, totalCount: 0, dueCount: 0),
+    LeitnerBoxSummary(box: 5, intervalDays: 30, totalCount: 0, dueCount: 0),
+  ]);
+
+  @override
+  Future<Result<List<LeitnerCard>>> getCards({
+    int? bookId,
+    int? lektionId,
+    int? box,
+  }) async => const Success<List<LeitnerCard>>(<LeitnerCard>[]);
+
+  @override
+  Future<Result<List<LeitnerCard>>> getDueCards({
+    required String todayIso,
+    int? box,
+  }) async => const Success<List<LeitnerCard>>(<LeitnerCard>[]);
+
+  @override
+  Future<Result<LeitnerImportResult>> importLektionVocab({
+    required int lektionId,
+    required DateTime today,
+  }) async => const Success<LeitnerImportResult>(
+    LeitnerImportResult(addedCount: 6, skippedCount: 0),
+  );
+
+  @override
+  Future<Result<void>> updateCard(LeitnerCard card) async =>
+      const Success<void>(null);
 }
 
 void main() {
@@ -230,6 +374,10 @@ void main() {
           studySessionRepositoryProvider.overrideWithValue(
             _FakeStudySessionRepository(),
           ),
+          curriculumRepositoryProvider.overrideWithValue(
+            _FakeCurriculumRepository(),
+          ),
+          leitnerRepositoryProvider.overrideWithValue(_FakeLeitnerRepository()),
         ],
         child: const DeutschFlowApp(),
       ),
@@ -269,7 +417,7 @@ void main() {
     // Switch to Book tab
     await tester.tap(find.descendant(of: navBar, matching: find.text('Book')));
     await tester.pumpAndSettle();
-    expect(find.text('Menschen A2.1 Curriculum'), findsOneWidget);
+    expect(find.text('Was für ein Mensch ist er?'), findsOneWidget);
 
     // Switch to Practice tab
     await tester.tap(
@@ -281,6 +429,6 @@ void main() {
     // Switch to Vocab tab
     await tester.tap(find.descendant(of: navBar, matching: find.text('Vocab')));
     await tester.pumpAndSettle();
-    expect(find.text('Dictionary & 5-Box Leitner'), findsOneWidget);
+    expect(find.text('5-Box Leitner SRS'), findsOneWidget);
   });
 }

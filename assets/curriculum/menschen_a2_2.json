@@ -1,0 +1,789 @@
+{
+  "schemaVersion": 1,
+  "bookKey": "menschen_a2_2",
+  "title": "Menschen A2.2",
+  "cefrLevel": "A2.2",
+  "sortOrder": 2,
+  "lektions": [
+    {
+      "number": 13,
+      "title": "Einkaufen & Konsum",
+      "grammarTopics": [
+        "Indirekte Fragen mit ob und W-Wörtern (Vertiefung)",
+        "Das Verb lassen (etwas machen lassen)"
+      ],
+      "roleplayScenario": "Du bringst ein kaputtes Gerät zurück ins Geschäft und fragst, ob man es reparieren oder umtauschen lassen kann.",
+      "vocabulary": [
+        {
+          "word": "Quittung",
+          "article": "die",
+          "plural": "die Quittungen",
+          "verbForms": null,
+          "persianMeaning": "رسید خرید",
+          "exampleDe": "Für den Umtausch brauchen Sie die Quittung.",
+          "exampleFa": "برای تعویض کالا به رسید خرید نیاز دارید."
+        },
+        {
+          "word": "Rabatt",
+          "article": "der",
+          "plural": "die Rabatte",
+          "verbForms": null,
+          "persianMeaning": "تخفیف",
+          "exampleDe": "Ich frage, ob es heute einen Rabatt gibt.",
+          "exampleFa": "می‌پرسم آیا امروز تخفیفی وجود دارد یا نه."
+        },
+        {
+          "word": "Angebot",
+          "article": "das",
+          "plural": "die Angebote",
+          "verbForms": null,
+          "persianMeaning": "پیشنهاد فروش، تخفیف ویژه",
+          "exampleDe": "Das Angebot gilt nur bis Samstag.",
+          "exampleFa": "این پیشنهاد ویژه فقط تا شنبه معتبر است."
+        },
+        {
+          "word": "umtauschen",
+          "article": null,
+          "plural": null,
+          "verbForms": "tauscht um · tauschte um · hat umgetauscht",
+          "persianMeaning": "تعویض کردن کالا",
+          "exampleDe": "Kann ich den Pullover gegen eine größere Größe umtauschen?",
+          "exampleFa": "آیا می‌توانم این پلیور را با سایز بزرگ‌تر تعویض کنم؟"
+        },
+        {
+          "word": "reparieren lassen",
+          "article": null,
+          "plural": null,
+          "verbForms": "lässt reparieren · ließ reparieren · hat reparieren lassen",
+          "persianMeaning": "دادن برای تعمیر",
+          "exampleDe": "Ich lasse mein Fahrrad in der Werkstatt reparieren.",
+          "exampleFa": "دوچرخه‌ام را می‌دهم در تعمیرگاه تعمیر کنند."
+        },
+        {
+          "word": "preiswert",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "به‌صرفه، خوش‌قیمت",
+          "exampleDe": "Der Laden bietet preiswerte Winterjacken an.",
+          "exampleFa": "این فروشگاه کاپشن‌های زمستانی به‌صرفه عرضه می‌کند."
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "title": "Feste, Bräuche & Erinnerungen",
+      "grammarTopics": [
+        "Temporale Nebensätze mit als und wenn",
+        "Wiederholung Perfekt vs. Präteritum"
+      ],
+      "roleplayScenario": "Du erzählst von einem besonderen Fest aus deiner Kindheit und vergleichst es mit deutschen Traditionen.",
+      "vocabulary": [
+        {
+          "word": "Tradition",
+          "article": "die",
+          "plural": "die Traditionen",
+          "verbForms": null,
+          "persianMeaning": "سنت، رسم",
+          "exampleDe": "Als ich ein Kind war, liebte ich diese Tradition.",
+          "exampleFa": "وقتی کودک بودم، عاشق این سنت بودم."
+        },
+        {
+          "word": "Brauch",
+          "article": "der",
+          "plural": "die Bräuche",
+          "verbForms": null,
+          "persianMeaning": "آیین، رسم و رسوم",
+          "exampleDe": "Jede Region hat eigene Bräuche.",
+          "exampleFa": "هر منطقه آیین‌های خاص خود را دارد."
+        },
+        {
+          "word": "Geschenk",
+          "article": "das",
+          "plural": "die Geschenke",
+          "verbForms": null,
+          "persianMeaning": "هدیه",
+          "exampleDe": "Immer wenn wir feiern, bringen wir ein Geschenk mit.",
+          "exampleFa": "هر وقت جشن می‌گیریم، یک هدیه همراه می‌آوریم."
+        },
+        {
+          "word": "Erinnerung",
+          "article": "die",
+          "plural": "die Erinnerungen",
+          "verbForms": null,
+          "persianMeaning": "خاطره",
+          "exampleDe": "Das ist eine wunderschöne Erinnerung an meine Familie.",
+          "exampleFa": "این یک خاطره بسیار زیبا از خانواده‌ام است."
+        },
+        {
+          "word": "feiern",
+          "article": null,
+          "plural": null,
+          "verbForms": "feiert · feierte · hat gefeiert",
+          "persianMeaning": "جشن گرفتن",
+          "exampleDe": "Wir haben bis Mitternacht zusammen gefeiert.",
+          "exampleFa": "تا نیمه‌شب با هم جشن گرفتیم."
+        },
+        {
+          "word": "überraschen",
+          "article": null,
+          "plural": null,
+          "verbForms": "überrascht · überraschte · hat überrascht",
+          "persianMeaning": "غافلگیر کردن",
+          "exampleDe": "Meine Freunde haben mich zum Geburtstag überrascht.",
+          "exampleFa": "دوستانم برای تولدم مرا غافلگیر کردند."
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "title": "Alltag, Technik & Service",
+      "grammarTopics": [
+        "Verben mit Dativ und Akkusativ (geben, schenken, erklären)",
+        "Stellung der Personalpronomen im Satz"
+      ],
+      "roleplayScenario": "Du erklärst einem Nachbarn Schritt für Schritt, wie er ein neues WLAN-Gerät einrichtet.",
+      "vocabulary": [
+        {
+          "word": "Anleitung",
+          "article": "die",
+          "plural": "die Anleitungen",
+          "verbForms": null,
+          "persianMeaning": "دفترچه راهنما",
+          "exampleDe": "Ich gebe dir die Anleitung gleich zurück.",
+          "exampleFa": "دفترچه راهنما را همین الان به تو پس می‌دهم."
+        },
+        {
+          "word": "Stecker",
+          "article": "der",
+          "plural": "die Stecker",
+          "verbForms": null,
+          "persianMeaning": "دوشاخه برق",
+          "exampleDe": "Prüf bitte zuerst, ob der Stecker richtig sitzt.",
+          "exampleFa": "لطفاً اول چک کن که دوشاخه درست جا افتاده باشد."
+        },
+        {
+          "word": "Kabel",
+          "article": "das",
+          "plural": "die Kabel",
+          "verbForms": null,
+          "persianMeaning": "کابل",
+          "exampleDe": "Kannst du mir das Kabel bitte reichen?",
+          "exampleFa": "می‌توانی لطفاً کابل را به من بدهی؟"
+        },
+        {
+          "word": "Störung",
+          "article": "die",
+          "plural": "die Störungen",
+          "verbForms": null,
+          "persianMeaning": "اختلال، قطعی",
+          "exampleDe": "Es gibt momentan eine Störung im Internet.",
+          "exampleFa": "در حال حاضر اینترنت اختلال دارد."
+        },
+        {
+          "word": "erklären",
+          "article": null,
+          "plural": null,
+          "verbForms": "erklärt · erklärte · hat erklärt",
+          "persianMeaning": "توضیح دادن",
+          "exampleDe": "Er erklärt es mir noch einmal langsam.",
+          "exampleFa": "او آن را یک بار دیگر آرام برایم توضیح می‌دهد."
+        },
+        {
+          "word": "einschalten",
+          "article": null,
+          "plural": null,
+          "verbForms": "schaltet ein · schaltete ein · hat eingeschaltet",
+          "persianMeaning": "روشن کردن دستگاه",
+          "exampleDe": "Schalte den Router aus und wieder ein.",
+          "exampleFa": "مودم را خاموش کن و دوباره روشن کن."
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "title": "Miteinander leben",
+      "grammarTopics": [
+        "Konjunktiv II (wäre, hätte, würde + Infinitiv)",
+        "Höfliche Vorschläge und Kompromisse"
+      ],
+      "roleplayScenario": "Im Wohnhaus gibt es ein Problem mit Lärm am Abend. Du sprichst höflich mit deinem Nachbarn und suchst eine Lösung.",
+      "vocabulary": [
+        {
+          "word": "Nachbarschaft",
+          "article": "die",
+          "plural": "die Nachbarschaften",
+          "verbForms": null,
+          "persianMeaning": "همسایگی، محله",
+          "exampleDe": "Eine gute Nachbarschaft ist im Alltag sehr wichtig.",
+          "exampleFa": "همسایگی خوب در زندگی روزمره خیلی مهم است."
+        },
+        {
+          "word": "Lärm",
+          "article": "der",
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "سر و صدا",
+          "exampleDe": "Es wäre toll, wenn es nach 22 Uhr weniger Lärm gäbe.",
+          "exampleFa": "عالی می‌شد اگر بعد از ساعت ۱۰ شب سر و صدا کمتر بود."
+        },
+        {
+          "word": "Verständnis",
+          "article": "das",
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "درک، تفاهم",
+          "exampleDe": "Vielen Dank für Ihr Verständnis!",
+          "exampleFa": "خیلی ممنون از درک شما!"
+        },
+        {
+          "word": "Regel",
+          "article": "die",
+          "plural": "die Regeln",
+          "verbForms": null,
+          "persianMeaning": "قانون، مقررات",
+          "exampleDe": "In der Hausordnung stehen klare Regeln.",
+          "exampleFa": "در مقررات ساختمان قوانین روشنی نوشته شده است."
+        },
+        {
+          "word": "sich einigen",
+          "article": null,
+          "plural": null,
+          "verbForms": "einigt sich · einigte sich · hat sich geeinigt",
+          "persianMeaning": "به توافق رسیدن",
+          "exampleDe": "Wir haben uns schnell auf eine Lösung geeinigt.",
+          "exampleFa": "ما سریع روی یک راه‌حل به توافق رسیدیم."
+        },
+        {
+          "word": "rücksichtsvoll",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "باملاحظه",
+          "exampleDe": "Sie ist eine sehr rücksichtsvolle Nachbarin.",
+          "exampleFa": "او همسایه بسیار باملاحظه‌ای است."
+        }
+      ]
+    },
+    {
+      "number": 17,
+      "title": "Arbeit, Bewerbung & Karriere",
+      "grammarTopics": [
+        "Passiv im Präsens (werden + Partizip II)",
+        "Berufliche Prozesse beschreiben"
+      ],
+      "roleplayScenario": "Du bist in einem Vorstellungsgespräch und erzählst über deine Stärken, Erfahrungen und Ziele.",
+      "vocabulary": [
+        {
+          "word": "Bewerbung",
+          "article": "die",
+          "plural": "die Bewerbungen",
+          "verbForms": null,
+          "persianMeaning": "درخواست شغلی",
+          "exampleDe": "Jede Bewerbung wird sorgfältig geprüft.",
+          "exampleFa": "هر درخواست شغلی با دقت بررسی می‌شود."
+        },
+        {
+          "word": "Lebenslauf",
+          "article": "der",
+          "plural": "die Lebensläufe",
+          "verbForms": null,
+          "persianMeaning": "رزومه",
+          "exampleDe": "Ich schicke meinen Lebenslauf als PDF.",
+          "exampleFa": "رزومه‌ام را به صورت پی‌دی‌اف ارسال می‌کنم."
+        },
+        {
+          "word": "Vorstellungsgespräch",
+          "article": "das",
+          "plural": "die Vorstellungsgespräche",
+          "verbForms": null,
+          "persianMeaning": "مصاحبه شغلی",
+          "exampleDe": "Morgen habe ich ein Vorstellungsgespräch in Berlin.",
+          "exampleFa": "فردا در برلین مصاحبه شغلی دارم."
+        },
+        {
+          "word": "Erfahrung",
+          "article": "die",
+          "plural": "die Erfahrungen",
+          "verbForms": null,
+          "persianMeaning": "تجربه",
+          "exampleDe": "Ich bringe drei Jahre Erfahrung im Kundenservice mit.",
+          "exampleFa": "سه سال تجربه در خدمات مشتریان دارم."
+        },
+        {
+          "word": "sich bewerben",
+          "article": null,
+          "plural": null,
+          "verbForms": "bewirbt sich · bewarb sich · hat sich beworben",
+          "persianMeaning": "درخواست کار دادن",
+          "exampleDe": "Sie bewirbt sich um eine Stelle als Entwicklerin.",
+          "exampleFa": "او برای یک موقعیت شغلی برنامه‌نویسی درخواست می‌دهد."
+        },
+        {
+          "word": "teamfähig",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "دارای روحیه کار تیمی",
+          "exampleDe": "Ich bin zuverlässig, organisiert und teamfähig.",
+          "exampleFa": "من قابل اعتماد، منظم و اهل کار تیمی هستم."
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "title": "Unterwegs in der Stadt",
+      "grammarTopics": [
+        "Lokale Präpositionen (durch, entlang, gegenüber, vorbei)",
+        "Relativsätze im Dativ"
+      ],
+      "roleplayScenario": "Ein Tourist hat sich verlaufen. Du beschreibst ihm den Weg vom Hauptbahnhof zum Museum.",
+      "vocabulary": [
+        {
+          "word": "Kreuzung",
+          "article": "die",
+          "plural": "die Kreuzungen",
+          "verbForms": null,
+          "persianMeaning": "چهارراه",
+          "exampleDe": "Biegen Sie an der nächsten Kreuzung links ab.",
+          "exampleFa": "در چهارراه بعدی به چپ بپیچید."
+        },
+        {
+          "word": "Fußgängerzone",
+          "article": "die",
+          "plural": "die Fußgängerzonen",
+          "verbForms": null,
+          "persianMeaning": "پیاده‌راه (ممنوعیت خودرو)",
+          "exampleDe": "Gehen Sie geradeaus durch die Fußgängerzone.",
+          "exampleFa": "مستقیم از میان پیاده‌راه بروید."
+        },
+        {
+          "word": "Stadtplan",
+          "article": "der",
+          "plural": "die Stadtpläne",
+          "verbForms": null,
+          "persianMeaning": "نقشه شهر",
+          "exampleDe": "Auf dem Stadtplan finden Sie alle Haltestellen.",
+          "exampleFa": "روی نقشه شهر همه ایستگاه‌ها را پیدا می‌کنید."
+        },
+        {
+          "word": "Rathaus",
+          "article": "das",
+          "plural": "die Rathäuser",
+          "verbForms": null,
+          "persianMeaning": "ساختمان شهرداری",
+          "exampleDe": "Das Café liegt direkt gegenüber dem Rathaus.",
+          "exampleFa": "کافه دقیقاً روبه‌روی ساختمان شهرداری است."
+        },
+        {
+          "word": "abbiegen",
+          "article": null,
+          "plural": null,
+          "verbForms": "biegt ab · bog ab · ist abgebogen",
+          "persianMeaning": "پیچیدن",
+          "exampleDe": "Nach der Brücke müssen Sie rechts abbiegen.",
+          "exampleFa": "بعد از پل باید به راست بپیچید."
+        },
+        {
+          "word": "überqueren",
+          "article": null,
+          "plural": null,
+          "verbForms": "überquert · überquerte · hat überquert",
+          "persianMeaning": "عبور کردن از خیابان/پل",
+          "exampleDe": "Überqueren Sie die Straße an der Ampel.",
+          "exampleFa": "از کنار چراغ راهنمایی از خیابان عبور کنید."
+        }
+      ]
+    },
+    {
+      "number": 19,
+      "title": "Kultur, Kunst & Kino",
+      "grammarTopics": [
+        "Adjektivdeklination nach bestimmtem Artikel",
+        "Meinung äußern und begründen"
+      ],
+      "roleplayScenario": "Du kommst mit einem Freund aus dem Kino oder einer Ausstellung und diskutierst über eure Eindrücke.",
+      "vocabulary": [
+        {
+          "word": "Ausstellung",
+          "article": "die",
+          "plural": "die Ausstellungen",
+          "verbForms": null,
+          "persianMeaning": "نمایشگاه",
+          "exampleDe": "Die neue Ausstellung im Museum war sehr beeindruckend.",
+          "exampleFa": "نمایشگاه جدید در موزه خیلی تأثیرگذار بود."
+        },
+        {
+          "word": "Schauspieler",
+          "article": "der",
+          "plural": "die Schauspieler",
+          "verbForms": null,
+          "persianMeaning": "بازیگر (مرد)",
+          "exampleDe": "Der bekannte Schauspieler spielt die Hauptrolle.",
+          "exampleFa": "بازیگر معروف نقش اصلی را بازی می‌کند."
+        },
+        {
+          "word": "Gemälde",
+          "article": "das",
+          "plural": "die Gemälde",
+          "verbForms": null,
+          "persianMeaning": "تابلوی نقاشی",
+          "exampleDe": "Das alte Gemälde zeigt eine Winterlandschaft.",
+          "exampleFa": "تابلوی نقاشی قدیمی یک منظره زمستانی را نشان می‌دهد."
+        },
+        {
+          "word": "Handlung",
+          "article": "die",
+          "plural": "die Handlungen",
+          "verbForms": null,
+          "persianMeaning": "داستان و روند فیلم/کتاب",
+          "exampleDe": "Die Handlung des Films war bis zum Schluss spannend.",
+          "exampleFa": "داستان فیلم تا پایان هیجان‌انگیز بود."
+        },
+        {
+          "word": "beeindruckend",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "تأثیرگذار، چشمگیر",
+          "exampleDe": "Die Musik im Theaterstück war wirklich beeindruckend.",
+          "exampleFa": "موسیقی در نمایش تئاتر واقعاً تأثیرگذار بود."
+        },
+        {
+          "word": "empfinden",
+          "article": null,
+          "plural": null,
+          "verbForms": "empfindet · empfand · hat empfunden",
+          "persianMeaning": "احساس کردن، برداشت داشتن",
+          "exampleDe": "Wie hast du das Ende des Films empfunden?",
+          "exampleFa": "پایان فیلم را چطور احساس کردی؟"
+        }
+      ]
+    },
+    {
+      "number": 20,
+      "title": "Sport, Teamgeist & Motivation",
+      "grammarTopics": [
+        "Konzessive Sätze mit obwohl und trotzdem",
+        "Gründe und Gegensätze ausdrücken"
+      ],
+      "roleplayScenario": "Dein Freund hat keine Lust auf Sport. Du motivierst ihn, obwohl das Wetter kalt ist, trotzdem mitzukommen.",
+      "vocabulary": [
+        {
+          "word": "Mannschaft",
+          "article": "die",
+          "plural": "die Mannschaften",
+          "verbForms": null,
+          "persianMeaning": "تیم ورزشی",
+          "exampleDe": "Unsere Mannschaft hat trotz Regen gewonnen.",
+          "exampleFa": "تیم ما با وجود باران برنده شد."
+        },
+        {
+          "word": "Wettkampf",
+          "article": "der",
+          "plural": "die Wettkämpfe",
+          "verbForms": null,
+          "persianMeaning": "مسابقه",
+          "exampleDe": "Sie trainiert jeden Tag für den nächsten Wettkampf.",
+          "exampleFa": "او هر روز برای مسابقه بعدی تمرین می‌کند."
+        },
+        {
+          "word": "Training",
+          "article": "das",
+          "plural": "die Trainings",
+          "verbForms": null,
+          "persianMeaning": "تمرین ورزشی",
+          "exampleDe": "Obwohl ich müde war, bin ich zum Training gegangen.",
+          "exampleFa": "با اینکه خسته بودم، به تمرین رفتم."
+        },
+        {
+          "word": "Ausdauer",
+          "article": "die",
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "استقامت، نفس",
+          "exampleDe": "Joggen verbessert die Ausdauer sehr schnell.",
+          "exampleFa": "دویدن آرام استقامت را خیلی سریع بالا می‌برد."
+        },
+        {
+          "word": "teilnehmen",
+          "article": null,
+          "plural": null,
+          "verbForms": "nimmt teil · nahm teil · hat teilgenommen",
+          "persianMeaning": "شرکت کردن",
+          "exampleDe": "Möchtest du am Stadtlauf teilnehmen?",
+          "exampleFa": "می‌خواهی در مسابقه دو شهری شرکت کنی؟"
+        },
+        {
+          "word": "trotzdem",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "با این حال، با وجود این",
+          "exampleDe": "Es war kalt, trotzdem sind wir Rad gefahren.",
+          "exampleFa": "هوا سرد بود، با این حال دوچرخه‌سواری کردیم."
+        }
+      ]
+    },
+    {
+      "number": 21,
+      "title": "Wünsche & Träume",
+      "grammarTopics": [
+        "Irreale Bedingungssätze (Wenn ich Zeit hätte, würde ich ...)",
+        "Wünsche formulieren mit Konjunktiv II"
+      ],
+      "roleplayScenario": "Du sprichst mit einem Freund darüber, was ihr tun würdet, wenn ihr ein ganzes Jahr frei hättet.",
+      "vocabulary": [
+        {
+          "word": "Traum",
+          "article": "der",
+          "plural": "die Träume",
+          "verbForms": null,
+          "persianMeaning": "رؤیا، آرزو",
+          "exampleDe": "Mein größter Traum ist eine Reise durch Europa.",
+          "exampleFa": "بزرگ‌ترین رؤیای من سفر در سراسر اروپا است."
+        },
+        {
+          "word": "Freiheit",
+          "article": "die",
+          "plural": "die Freiheiten",
+          "verbForms": null,
+          "persianMeaning": "آزادی",
+          "exampleDe": "Flexibles Arbeiten gibt mir mehr Freiheit.",
+          "exampleFa": "کار منعطف به من آزادی بیشتری می‌دهد."
+        },
+        {
+          "word": "Ziel",
+          "article": "das",
+          "plural": "die Ziele",
+          "verbForms": null,
+          "persianMeaning": "هدف",
+          "exampleDe": "Wenn ich ein klares Ziel habe, lerne ich motivierter.",
+          "exampleFa": "وقتی هدف روشنی دارم، با انگیزه بیشتری یاد می‌گیرم."
+        },
+        {
+          "word": "Möglichkeit",
+          "article": "die",
+          "plural": "die Möglichkeiten",
+          "verbForms": null,
+          "persianMeaning": "امکان، فرصت",
+          "exampleDe": "Hätte ich die Möglichkeit, würde ich ein Buch schreiben.",
+          "exampleFa": "اگر امکانش را داشتم، یک کتاب می‌نوشتم."
+        },
+        {
+          "word": "verwirklichen",
+          "article": null,
+          "plural": null,
+          "verbForms": "verwirklicht · verwirklichte · hat verwirklicht",
+          "persianMeaning": "تحقق بخشیدن",
+          "exampleDe": "Schritt für Schritt verwirkliche ich meinen Wunsch.",
+          "exampleFa": "قدم به قدم آرزویم را محقق می‌کنم."
+        },
+        {
+          "word": "sich vorstellen",
+          "article": null,
+          "plural": null,
+          "verbForms": "stellt sich vor · stellte sich vor · hat sich vorgestellt",
+          "persianMeaning": "تصور کردن",
+          "exampleDe": "Ich könnte mir gut vorstellen, am Meer zu leben.",
+          "exampleFa": "خوب می‌توانم تصور کنم که کنار دریا زندگی کنم."
+        }
+      ]
+    },
+    {
+      "number": 22,
+      "title": "Geschichte & Biografien",
+      "grammarTopics": [
+        "Präteritum regelmäßiger und unregelmäßiger Verben",
+        "Lebensgeschichten und historische Ereignisse erzählen"
+      ],
+      "roleplayScenario": "Du berichtest über eine bekannte Persönlichkeit aus Wissenschaft, Kunst oder Geschichte, die dich inspiriert.",
+      "vocabulary": [
+        {
+          "word": "Erfindung",
+          "article": "die",
+          "plural": "die Erfindungen",
+          "verbForms": null,
+          "persianMeaning": "اختراع",
+          "exampleDe": "Diese Erfindung veränderte den Alltag der Menschen.",
+          "exampleFa": "این اختراع زندگی روزمره مردم را تغییر داد."
+        },
+        {
+          "word": "Erfolg",
+          "article": "der",
+          "plural": "die Erfolge",
+          "verbForms": null,
+          "persianMeaning": "موفقیت",
+          "exampleDe": "Nach Jahren harter Arbeit kam der große Erfolg.",
+          "exampleFa": "پس از سال‌ها تلاش سخت، موفقیت بزرگ از راه رسید."
+        },
+        {
+          "word": "Jahrhundert",
+          "article": "das",
+          "plural": "die Jahrhunderte",
+          "verbForms": null,
+          "persianMeaning": "قرن، سده",
+          "exampleDe": "Im neunzehnten Jahrhundert entstanden viele Universitäten.",
+          "exampleFa": "در قرن نوزدهم دانشگاه‌های زیادی تأسیس شدند."
+        },
+        {
+          "word": "Kindheit",
+          "article": "die",
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "دوران کودکی",
+          "exampleDe": "Sie verbrachte ihre Kindheit in einer kleinen Stadt.",
+          "exampleFa": "او دوران کودکی‌اش را در یک شهر کوچک گذراند."
+        },
+        {
+          "word": "entdecken",
+          "article": null,
+          "plural": null,
+          "verbForms": "entdeckt · entdeckte · hat entdeckt",
+          "persianMeaning": "کشف کردن",
+          "exampleDe": "Forscher entdeckten eine neue Methode.",
+          "exampleFa": "پژوهشگران روش جدیدی کشف کردند."
+        },
+        {
+          "word": "gründen",
+          "article": null,
+          "plural": null,
+          "verbForms": "gründet · gründete · hat gegründet",
+          "persianMeaning": "تأسیس کردن",
+          "exampleDe": "Er gründete bereits mit zwanzig Jahren eine Firma.",
+          "exampleFa": "او در بیست سالگی شرکتی تأسیس کرد."
+        }
+      ]
+    },
+    {
+      "number": 23,
+      "title": "Reisen, Planung & Abenteuer",
+      "grammarTopics": [
+        "Finalsätze mit damit und um ... zu",
+        "Reisevorbereitungen und Zwecke nennen"
+      ],
+      "roleplayScenario": "Du planst eine gemeinsame Reise mit einem Freund und erklärst, was ihr mitnehmen müsst, um gut vorbereitet zu sein.",
+      "vocabulary": [
+        {
+          "word": "Unterkunft",
+          "article": "die",
+          "plural": "die Unterkünfte",
+          "verbForms": null,
+          "persianMeaning": "اقامتگاه",
+          "exampleDe": "Wir buchen früh, um eine günstige Unterkunft zu finden.",
+          "exampleFa": "زود رزرو می‌کنیم تا یک اقامتگاه ارزان پیدا کنیم."
+        },
+        {
+          "word": "Reisepass",
+          "article": "der",
+          "plural": "die Reisepässe",
+          "verbForms": null,
+          "persianMeaning": "گذرنامه، پاسپورت",
+          "exampleDe": "Vergiss deinen Reisepass nicht, damit es keine Probleme gibt.",
+          "exampleFa": "پاسپورتت را فراموش نکن تا مشکلی پیش نیاید."
+        },
+        {
+          "word": "Abenteuer",
+          "article": "das",
+          "plural": "die Abenteuer",
+          "verbForms": null,
+          "persianMeaning": "ماجراجویی",
+          "exampleDe": "Die Wanderung in den Alpen war ein echtes Abenteuer.",
+          "exampleFa": "کوهنوردی در آلپ یک ماجراجویی واقعی بود."
+        },
+        {
+          "word": "Versicherung",
+          "article": "die",
+          "plural": "die Versicherungen",
+          "verbForms": null,
+          "persianMeaning": "بیمه",
+          "exampleDe": "Ich schließe eine Reiseversicherung ab, um sicher zu sein.",
+          "exampleFa": "بیمه مسافرتی می‌گیرم تا مطمئن باشم."
+        },
+        {
+          "word": "vorbereiten",
+          "article": null,
+          "plural": null,
+          "verbForms": "bereitet vor · bereitete vor · hat vorbereitet",
+          "persianMeaning": "آماده کردن، تدارک دیدن",
+          "exampleDe": "Wir bereiten die Route gemeinsam vor.",
+          "exampleFa": "ما مسیر را با هم آماده می‌کنیم."
+        },
+        {
+          "word": "erkunden",
+          "article": null,
+          "plural": null,
+          "verbForms": "erkundet · erkundete · hat erkundet",
+          "persianMeaning": "گشت‌وگذار و کشف کردن یک مکان",
+          "exampleDe": "Morgen erkunden wir die Altstadt zu Fuß.",
+          "exampleFa": "فردا بخش قدیمی شهر را پیاده کشف می‌کنیم."
+        }
+      ]
+    },
+    {
+      "number": 24,
+      "title": "Zukunft, Pläne & A2-Abschluss",
+      "grammarTopics": [
+        "Futur I (werden + Infinitiv) für Pläne und Vermutungen",
+        "Gesamtwiederholung A2 (Satzbau & Nebensätze)"
+      ],
+      "roleplayScenario": "Du sprichst über deine Pläne nach dem A2-Kurs und wie du dein Deutsch auf B1 weiterentwickeln wirst.",
+      "vocabulary": [
+        {
+          "word": "Zukunft",
+          "article": "die",
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "آینده",
+          "exampleDe": "In Zukunft werde ich täglich deutsche Podcasts hören.",
+          "exampleFa": "در آینده هر روز پادکست‌های آلمانی گوش خواهم داد."
+        },
+        {
+          "word": "Plan",
+          "article": "der",
+          "plural": "die Pläne",
+          "verbForms": null,
+          "persianMeaning": "برنامه، نقشه",
+          "exampleDe": "Mein Plan ist es, im Herbst mit B1 anzufangen.",
+          "exampleFa": "برنامه من این است که پاییز سطح B1 را شروع کنم."
+        },
+        {
+          "word": "Zertifikat",
+          "article": "das",
+          "plural": "die Zertifikate",
+          "verbForms": null,
+          "persianMeaning": "مدرک، گواهی‌نامه",
+          "exampleDe": "Bald werde ich mein A2-Zertifikat in der Hand halten.",
+          "exampleFa": "به‌زودی مدرک A2 خودم را در دست خواهم داشت."
+        },
+        {
+          "word": "Entscheidung",
+          "article": "die",
+          "plural": "die Entscheidungen",
+          "verbForms": null,
+          "persianMeaning": "تصمیم",
+          "exampleDe": "Deutsch zu lernen war eine sehr gute Entscheidung.",
+          "exampleFa": "یادگیری آلمانی تصمیم بسیار خوبی بود."
+        },
+        {
+          "word": "weiterentwickeln",
+          "article": null,
+          "plural": null,
+          "verbForms": "entwickelt weiter · entwickelte weiter · hat weiterentwickelt",
+          "persianMeaning": "توسعه و ارتقا دادن",
+          "exampleDe": "Ich werde meine Sprachkenntnisse konsequent weiterentwickeln.",
+          "exampleFa": "مهارت‌های زبانی‌ام را پیوسته ارتقا خواهم داد."
+        },
+        {
+          "word": "zuversichtlich",
+          "article": null,
+          "plural": null,
+          "verbForms": null,
+          "persianMeaning": "خوش‌بین، با اعتماد به نفس",
+          "exampleDe": "Ich bin zuversichtlich, dass ich die Prüfung schaffe.",
+          "exampleFa": "مطمئن و خوش‌بینم که از پس آزمون برمی‌آیم."
+        }
+      ]
+    }
+  ]
+}
