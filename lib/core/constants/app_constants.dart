@@ -1,0 +1,62 @@
+/// Application-wide immutable constants for DeutschFlow.
+abstract final class AppConstants {
+  /// Display name of the application.
+  static const String appName = 'DeutschFlow';
+
+  /// Default SQLite database filename.
+  static const String databaseName = 'deutschflow.db';
+
+  /// Current SQLite schema version.
+  static const int databaseVersion = 1;
+
+  /// Default Gemini model identifier used for structured JSON & audio tasks.
+  static const String defaultGeminiModel = 'gemini-2.5-flash';
+
+  /// Gemini models selectable in Settings.
+  static const List<String> availableGeminiModels = <String>[
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+    'gemini-2.0-flash',
+  ];
+
+  /// Default daily study goal in minutes.
+  static const int defaultDailyGoalMinutes = 30;
+
+  /// Minimum and maximum configurable daily study goal in minutes.
+  static const int minDailyGoalMinutes = 10;
+  static const int maxDailyGoalMinutes = 120;
+
+  /// Default Pomodoro session length in minutes.
+  static const int defaultPomodoroMinutes = 25;
+
+  /// Selectable Pomodoro presets in minutes.
+  static const List<int> pomodoroPresets = <int>[15, 25, 45];
+
+  /// Default German TTS speech rate multiplier.
+  static const double defaultTtsSpeed = 0.85;
+
+  /// Supported German TTS speech rate presets.
+  static const List<double> ttsSpeedPresets = <double>[0.7, 0.85, 1.0];
+
+  /// Leitner 5-box spaced-repetition intervals in days.
+  static const Map<int, int> leitnerBoxIntervalsDays = <int, int>{
+    1: 1,
+    2: 3,
+    3: 7,
+    4: 14,
+    5: 30,
+  };
+
+  /// Total number of Lektions in Menschen A2.1.
+  static const int defaultBookLektionCount = 12;
+
+  /// Default daily reminder time (hour, 24-hour clock).
+  static const int defaultDailyReminderHour = 19;
+
+  /// Default daily reminder time (minute).
+  static const int defaultDailyReminderMinute = 0;
+
+  /// Sample sentence used to test German TTS playback in Settings.
+  static const String ttsTestPhrase =
+      'Hallo! Willkommen bei DeutschFlow. Heute lernen wir Deutsch.';
+}

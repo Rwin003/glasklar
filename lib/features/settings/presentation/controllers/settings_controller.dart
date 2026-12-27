@@ -1,0 +1,312 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/providers/core_providers.dart';
+import '../../../today/presentation/controllers/today_dashboard_controller.dart';
+
+/// Immutable state backing the Settings screen.
+class SettingsState {
+  const SettingsState({
+    required this.apiKey,
+    required this.geminiModel,
+    required this.dailyGoalMinutes,
+    required this.currentLektionNumber,
+    required this.ttsSpeed,
+    required this.dailyReminderEnabled,
+    required this.dailyReminderHour,
+    required this.dailyReminderMinute,
+    required this.weeklyExamReminderEnabled,
+    this.isTestingConnection = false,
+    this.connectionMessage,
+    this.connectionSucceeded,
+  });
+
+  final String apiKey;
+  final String geminiModel;
+  final int dailyGoalMinutes;
+  final int currentLektionNumber;
+  final double ttsSpeed;
+  final bool dailyReminderEnabled;
+  final int dailyReminderHour;
+  final int dailyReminderMinute;
+  final bool weeklyExamReminderEnabled;
+  final bool isTestingConnection;
+  final String? connectionMessage;
+  final bool? connectionSucceeded;
+
+  SettingsState copyWith({
+    String? apiKey,
+    String? geminiModel,
+    int? dailyGoalMinutes,
+    int? currentLektionNumber,
+    double? ttsSpeed,
+    bool? dailyReminderEnabled,
+    int? dailyReminderHour,
+    int? dailyReminderMinute,
+    bool? weeklyExamReminderEnabled,
+    bool? isTestingConnection,
+    String? connectionMessage,
+    bool? connectionSucceeded,
+    bool clearConnectionStatus = false,
+  }) {
+    return SettingsState(
+      apiKey: apiKey ?? this.apiKey,
+      geminiModel: geminiModel ?? this.geminiModel,
+      dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
+      currentLektionNumber: currentLektionNumber ?? this.currentLektionNumber,
+      ttsSpeed: ttsSpeed ?? this.ttsSpeed,
+      dailyReminderEnabled: dailyReminderEnabled ?? this.dailyReminderEnabled,
+      dailyReminderHour: dailyReminderHour ?? this.dailyReminderHour,
+      dailyReminderMinute: dailyReminderMinute ?? this.dailyReminderMinute,
+      weeklyExamReminderEnabled:
+          weeklyExamReminderEnabled ?? this.weeklyExamReminderEnabled,
+      isTestingConnection: isTestingConnection ?? this.isTestingConnection,
+      connectionMessage: clearConnectionStatus
+          ? null
+          : (connectionMessage ?? this.connectionMessage),
+      connectionSucceeded: clearConnectionStatus
+          ? null
+          : (connectionSucceeded ?? this.connectionSucceeded),
+    );
+  }
+}
+
+/// Manages secure Gemini credentials, goals, reminders, and TTS settings.
+class SettingsController extends AsyncNotifier<SettingsState> {
+  @override
+  Future<SettingsState> build() async {
+    final prefs = ref.watch(preferencesServiceProvider);
+    final apiKey =
+        await ref.read(secureStorageServiceProvider).readGeminiApiKey() ?? '';
+    return SettingsState(
+      apiKey: apiKey,
+      geminiModel: prefs.geminiModel,
+      dailyGoalMinutes: prefs.dailyGoalMinutes,
+      currentLektionNumber: prefs.currentLektionNumber,
+      ttsSpeed: prefs.ttsSpeed,
+      dailyReminderEnabled: prefs.dailyReminderEnabled,
+      dailyReminderHour: prefs.dailyReminderHour,
+      dailyReminderMinute: prefs.dailyReminderMinute,
+      weeklyExamReminderEnabled: prefs.weeklyExamReminderEnabled,
+    );
+  }
+
+  Future<bool> saveApiKey(String rawKey) async {
+    final current = state.value;
+    if (current == null) {
+      return false;
+    }
+    final trimmed = rawKey.trim();
+    final result = await ref
+        .read(secureStorageServiceProvider)
+        .writeGeminiApiKey(trimmed);
+    if (!ref.mounted) {
+      return result.isSuccess;
+    }
+    if (result.isSuccess) {
+      ref.invalidate(hasApiKeyProvider);
+      state = AsyncData<SettingsState>(
+        current.copyWith(
+          apiKey: trimmed,
+          connectionSucceeded: null,
+          connectionMessage: trimmed.isEmpty
+              ? 'API key cleared. Offline mode active.'
+              : 'API key saved securely.',
+        ),
+      );
+    }
+    return result.isSuccess;
+  }
+
+  Future<void> testConnection(String rawKey) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    final trimmed = rawKey.trim();
+    if (trimmed.isEmpty) {
+      state = AsyncData<SettingsState>(
+        current.copyWith(
+          connectionSucceeded: false,
+          connectionMessage: 'Please enter a Gemini API key first.',
+        ),
+      );
+      return;
+    }
+
+    state = AsyncData<SettingsState>(
+      current.copyWith(isTestingConnection: true, clearConnectionStatus: true),
+    );
+
+    final result = await ref
+        .read(geminiClientProvider)
+        .testConnection(apiKey: trimmed, model: current.geminiModel);
+
+    if (!ref.mounted) {
+      return;
+    }
+    result.when(
+      success: (_) {
+        state = AsyncData<SettingsState>(
+          current.copyWith(
+            apiKey: trimmed,
+            isTestingConnection: false,
+            connectionSucceeded: true,
+            connectionMessage: 'Connection verified (${current.geminiModel}).',
+          ),
+        );
+      },
+      failure: (failure) {
+        state = AsyncData<SettingsState>(
+          current.copyWith(
+            isTestingConnection: false,
+            connectionSucceeded: false,
+            connectionMessage: failure.message,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> setGeminiModel(String model) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref.read(preferencesServiceProvider).setGeminiModel(model);
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(geminiModel: model, clearConnectionStatus: true),
+    );
+  }
+
+  Future<void> setDailyGoalMinutes(int minutes) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    final clamped = minutes.clamp(
+      AppConstants.minDailyGoalMinutes,
+      AppConstants.maxDailyGoalMinutes,
+    );
+    await ref.read(preferencesServiceProvider).setDailyGoalMinutes(clamped);
+    ref.invalidate(todayDashboardProvider);
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(dailyGoalMinutes: clamped),
+    );
+  }
+
+  Future<void> setCurrentLektion(int number) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref.read(preferencesServiceProvider).setCurrentLektionNumber(number);
+    ref.invalidate(todayDashboardProvider);
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(currentLektionNumber: number),
+    );
+  }
+
+  Future<void> setTtsSpeed(double speed) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref.read(preferencesServiceProvider).setTtsSpeed(speed);
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(current.copyWith(ttsSpeed: speed));
+  }
+
+  Future<void> testTtsVoice() async {
+    final speed = state.value?.ttsSpeed ?? AppConstants.defaultTtsSpeed;
+    await ref
+        .read(ttsServiceProvider)
+        .speak(AppConstants.ttsTestPhrase, speed: speed);
+  }
+
+  Future<void> toggleDailyReminder(bool enabled) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref.read(preferencesServiceProvider).setDailyReminderEnabled(enabled);
+    final notifications = ref.read(notificationServiceProvider);
+    if (enabled) {
+      await notifications.scheduleDailyReview(
+        hour: current.dailyReminderHour,
+        minute: current.dailyReminderMinute,
+      );
+    } else {
+      await notifications.cancelDailyReview();
+    }
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(dailyReminderEnabled: enabled),
+    );
+  }
+
+  Future<void> setDailyReminderTime({
+    required int hour,
+    required int minute,
+  }) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref
+        .read(preferencesServiceProvider)
+        .setDailyReminderTime(hour: hour, minute: minute);
+    if (current.dailyReminderEnabled) {
+      await ref
+          .read(notificationServiceProvider)
+          .scheduleDailyReview(hour: hour, minute: minute);
+    }
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(dailyReminderHour: hour, dailyReminderMinute: minute),
+    );
+  }
+
+  Future<void> toggleWeeklyExamReminder(bool enabled) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    await ref
+        .read(preferencesServiceProvider)
+        .setWeeklyExamReminderEnabled(enabled);
+    final notifications = ref.read(notificationServiceProvider);
+    if (enabled) {
+      await notifications.scheduleWeeklyExamReminder();
+    } else {
+      await notifications.cancelWeeklyExamReminder();
+    }
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData<SettingsState>(
+      current.copyWith(weeklyExamReminderEnabled: enabled),
+    );
+  }
+}
+
+/// Provider exposing editable Settings state.
+final settingsControllerProvider =
+    AsyncNotifierProvider<SettingsController, SettingsState>(
+      SettingsController.new,
+    );
