@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.deutschflow.deutschflow"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
