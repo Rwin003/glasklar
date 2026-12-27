@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../../core/widgets/offline_status_banner.dart';
+import '../../../../core/widgets/pinned_glass_header.dart';
 import '../../../analytics/presentation/screens/analytics_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 import '../controllers/study_timer_controller.dart';
@@ -24,16 +25,31 @@ class TodayScreen extends ConsumerStatefulWidget {
 
 class _TodayScreenState extends ConsumerState<TodayScreen>
     with WidgetsBindingObserver {
+  final ScrollController _scrollController = ScrollController();
+  bool _isScrolled = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onScroll() {
+    final scrolled =
+        _scrollController.hasClients && _scrollController.offset > 4;
+    if (scrolled != _isScrolled) {
+      setState(() => _isScrolled = scrolled);
+    }
   }
 
   @override
@@ -48,26 +64,81 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final dashboardAsync = ref.watch(todayDashboardProvider);
     final hasApiKey = ref.watch(hasApiKeyProvider).value ?? true;
     final greeting = AppDateUtils.germanGreeting(DateTime.now());
+    final headerClearance = PinnedGlassHeader.topClearance(context, 78);
 
-    return SafeArea(
-      bottom: false,
-      child: RefreshIndicator(
-        color: AppColors.primaryAccent,
-        backgroundColor: AppColors.surfaceElevated,
-        onRefresh: () async {
-          ref.invalidate(todayDashboardProvider);
-          await ref.read(todayDashboardProvider.future);
-        },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenPadding,
-            AppSpacing.lg,
-            AppSpacing.screenPadding,
-            AppSpacing.floatingNavClearance,
+    return Stack(
+      children: <Widget>[
+        RefreshIndicator(
+          edgeOffset: headerClearance,
+          color: AppColors.primaryAccent,
+          backgroundColor: AppColors.surfaceElevated,
+          onRefresh: () async {
+            ref.invalidate(todayDashboardProvider);
+            await ref.read(todayDashboardProvider.future);
+          },
+          child: ListView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              headerClearance + AppSpacing.md,
+              AppSpacing.screenPadding,
+              AppSpacing.floatingNavClearance,
+            ),
+            children: <Widget>[
+              if (!hasApiKey) ...<Widget>[
+                OfflineStatusBanner(
+                  message:
+                      'Offline mode active. Add a Gemini key for AI practice.',
+                  actionLabel: 'Settings',
+                  onAction: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+              // Primary focus 1: Hero Study Timer Card
+              StudyTimerCard(
+                todayLoggedSeconds:
+                    dashboardAsync.value?.todayLoggedSeconds ?? 0,
+                dailyGoalMinutes:
+                    dashboardAsync.value?.dailyGoalMinutes ??
+                    ref.read(preferencesServiceProvider).dailyGoalMinutes,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              // Primary focus 2: Due Leitner Reviews Card
+              DueReviewsCard(
+                dueCount: dashboardAsync.value?.dueLeitnerCount ?? 0,
+                onStartReview: () {
+                  ref.read(selectedTabProvider.notifier).select(3);
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              // Primary focus 3: Quick Resume Active Book & Lektion
+              dashboardAsync.when(
+                data: (data) => QuickResumeCard(
+                  summary: data.activeBook,
+                  onResume: () {
+                    ref.read(selectedTabProvider.notifier).select(1);
+                  },
+                ),
+                loading: () => const _QuickResumeSkeleton(),
+                error: (_, _) => const SizedBox.shrink(),
+              ),
+            ],
           ),
-          children: <Widget>[
-            // Top bar: Greeting + streak on left; Analytics + Settings icons on right
-            Row(
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: PinnedGlassHeader(
+            isScrolled: _isScrolled,
+            child: Row(
               children: <Widget>[
                 Expanded(
                   child: Column(
@@ -75,8 +146,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                     children: <Widget>[
                       Text(
                         greeting,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                            ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       _StreakBadge(days: dashboardAsync.value?.streakDays ?? 0),
@@ -108,52 +184,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                 ),
               ],
             ),
-            if (!hasApiKey) ...<Widget>[
-              const SizedBox(height: AppSpacing.lg),
-              OfflineStatusBanner(
-                message:
-                    'Offline mode active. Add a Gemini key for AI practice.',
-                actionLabel: 'Settings',
-                onAction: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            // Primary focus 1: Hero Study Timer Card
-            StudyTimerCard(
-              todayLoggedSeconds: dashboardAsync.value?.todayLoggedSeconds ?? 0,
-              dailyGoalMinutes:
-                  dashboardAsync.value?.dailyGoalMinutes ??
-                  ref.read(preferencesServiceProvider).dailyGoalMinutes,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            // Primary focus 2: Due Leitner Reviews Card
-            DueReviewsCard(
-              dueCount: dashboardAsync.value?.dueLeitnerCount ?? 0,
-              onStartReview: () {
-                ref.read(selectedTabProvider.notifier).select(3);
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Primary focus 3: Quick Resume Active Book & Lektion
-            dashboardAsync.when(
-              data: (data) => QuickResumeCard(
-                summary: data.activeBook,
-                onResume: () {
-                  ref.read(selectedTabProvider.notifier).select(1);
-                },
-              ),
-              loading: () => const _QuickResumeSkeleton(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

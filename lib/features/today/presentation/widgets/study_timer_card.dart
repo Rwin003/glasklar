@@ -7,10 +7,10 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../../core/widgets/glass_card.dart';
-import '../../domain/entities/study_session.dart';
 import '../../domain/entities/timer_state.dart';
 import '../controllers/study_timer_controller.dart';
 import 'daily_goal_ring.dart';
+import 'study_category_selector.dart';
 
 /// Hero frosted-glass Study Timer card supporting Stopwatch and Pomodoro modes.
 class StudyTimerCard extends ConsumerWidget {
@@ -105,48 +105,10 @@ class StudyTimerCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          // Category chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: StudyCategory.values.map((category) {
-                final isSelected = snapshot.category == category;
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: ChoiceChip(
-                    selected: isSelected,
-                    showCheckmark: false,
-                    avatar: Icon(
-                      category.icon,
-                      size: 16,
-                      color: isSelected
-                          ? AppColors.primaryAccent
-                          : AppColors.textSecondary,
-                    ),
-                    label: Text(category.label),
-                    labelStyle: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
-                    ),
-                    backgroundColor: Colors.white.withValues(alpha: 0.04),
-                    selectedColor: AppColors.primaryAccent.withValues(
-                      alpha: 0.18,
-                    ),
-                    side: BorderSide(
-                      color: isSelected
-                          ? AppColors.primaryAccent.withValues(alpha: 0.5)
-                          : AppColors.glassBorder,
-                    ),
-                    onSelected: (_) => controller.setCategory(category),
-                  ),
-                );
-              }).toList(),
-            ),
+          // Single-row category selector (Book, Vocab, More › glass menu)
+          StudyCategorySelector(
+            selectedCategory: snapshot.category,
+            onSelected: controller.setCategory,
           ),
           const SizedBox(height: AppSpacing.xl),
           // Primary controls

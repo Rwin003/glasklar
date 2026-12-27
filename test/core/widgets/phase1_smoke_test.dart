@@ -11,6 +11,7 @@ import 'package:deutschflow/core/widgets/article_badge.dart';
 import 'package:deutschflow/core/widgets/bidi_text.dart';
 import 'package:deutschflow/core/widgets/floating_glass_nav_bar.dart';
 import 'package:deutschflow/core/widgets/glass_card.dart';
+import 'package:deutschflow/core/widgets/pinned_glass_header.dart';
 import 'package:deutschflow/features/book/domain/entities/book_entities.dart';
 import 'package:deutschflow/features/book/domain/entities/curriculum_book_pack.dart';
 import 'package:deutschflow/features/book/domain/repositories/curriculum_repository.dart';
@@ -18,6 +19,7 @@ import 'package:deutschflow/features/book/presentation/controllers/book_controll
 import 'package:deutschflow/features/today/domain/entities/study_session.dart';
 import 'package:deutschflow/features/today/domain/repositories/study_session_repository.dart';
 import 'package:deutschflow/features/today/presentation/controllers/study_timer_controller.dart';
+import 'package:deutschflow/features/today/presentation/widgets/study_category_selector.dart';
 import 'package:deutschflow/features/vocab/domain/entities/leitner_card.dart';
 import 'package:deutschflow/features/vocab/domain/repositories/leitner_repository.dart';
 import 'package:deutschflow/features/vocab/presentation/controllers/vocab_controller.dart';
@@ -430,5 +432,52 @@ void main() {
     await tester.tap(find.descendant(of: navBar, matching: find.text('Vocab')));
     await tester.pumpAndSettle();
     expect(find.text('5-Box Leitner SRS'), findsOneWidget);
+    expect(find.byType(PinnedGlassHeader), findsWidgets);
+  });
+
+  testWidgets('StudyCategorySelector shows Book, Vocab, and glass More menu', (
+    tester,
+  ) async {
+    StudyCategory selected = StudyCategory.book;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: StudyCategorySelector(
+                  selectedCategory: selected,
+                  onSelected: (next) => setState(() => selected = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Single row shows Book, Vocab, and More — no Speaking/Exam initially visible.
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Vocab'), findsOneWidget);
+    expect(find.text('More'), findsOneWidget);
+    expect(find.text('Speaking'), findsNothing);
+    expect(find.text('Exam'), findsNothing);
+
+    // Open glass More popover.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Speaking'), findsOneWidget);
+    expect(find.text('Exam'), findsOneWidget);
+
+    // Selecting Speaking dismisses menu and updates the 3rd pill label.
+    await tester.tap(find.text('Speaking'));
+    await tester.pumpAndSettle();
+    expect(selected, StudyCategory.speaking);
+    expect(find.text('Speaking'), findsOneWidget);
+    expect(find.text('More'), findsNothing);
+    expect(find.text('Exam'), findsNothing);
   });
 }

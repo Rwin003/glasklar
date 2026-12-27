@@ -10,119 +10,159 @@ import '../../../../core/widgets/bidi_text.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/glass_bottom_sheet.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/pinned_glass_header.dart';
 import '../../domain/entities/book_entities.dart';
 import '../controllers/book_controller.dart';
 import 'lektion_detail_screen.dart';
 
 /// Tab 2 — Extensible Multi-Book Curriculum browser (`Menschen A2.1`, `A2.2`, etc.).
-class BookScreen extends ConsumerWidget {
+class BookScreen extends ConsumerStatefulWidget {
   const BookScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BookScreen> createState() => _BookScreenState();
+}
+
+class _BookScreenState extends ConsumerState<BookScreen> {
+  final ScrollController _scrollController = ScrollController();
+  bool _isScrolled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final scrolled =
+        _scrollController.hasClients && _scrollController.offset > 4;
+    if (scrolled != _isScrolled) {
+      setState(() => _isScrolled = scrolled);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bookAsync = ref.watch(bookControllerProvider);
     final textTheme = Theme.of(context).textTheme;
+    final headerClearance = PinnedGlassHeader.topClearance(context, 74);
 
-    return SafeArea(
-      bottom: false,
-      child: bookAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text('Failed to load curriculum: $error')),
-        data: (state) {
-          final activeBook = state.activeBook;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screenPadding,
-              AppSpacing.lg,
-              AppSpacing.screenPadding,
-              AppSpacing.floatingNavClearance,
-            ),
-            children: <Widget>[
-              // Top Book Switcher + subtle '+' extensibility trigger
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _BookSwitcherPill(
-                      books: state.books,
-                      activeBook: activeBook,
-                      onSelect: (bookId) {
-                        unawaited(HapticFeedback.selectionClick());
-                        unawaited(
-                          ref
-                              .read(bookControllerProvider.notifier)
-                              .selectBook(bookId),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  _AddBookIconButton(
-                    onPressed: () =>
-                        _showAddOptionsSheet(context, ref, activeBook),
-                  ),
-                ],
+    return bookAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) =>
+          Center(child: Text('Failed to load curriculum: $error')),
+      data: (state) {
+        final activeBook = state.activeBook;
+        return Stack(
+          children: <Widget>[
+            ListView(
+              controller: _scrollController,
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                headerClearance + AppSpacing.md,
+                AppSpacing.screenPadding,
+                AppSpacing.floatingNavClearance,
               ),
-              if (activeBook != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.lg),
-                _BookProgressHeader(book: activeBook),
-              ],
-              const SizedBox(height: AppSpacing.xl),
-              if (state.lektions.isEmpty)
-                EmptyStateView(
-                  icon: Icons.menu_book_rounded,
-                  title: 'No Lektions yet',
-                  subtitle: 'Add your first custom Lektion or import a structured JSON book pack.',
-                  actionLabel: 'Add Lektion',
-                  onAction: activeBook == null
-                      ? null
-                      : () => _showAddLektionDialog(context, ref, activeBook),
-                )
-              else
-                ...state.lektions.map((lektion) {
-                  final isCurrent =
-                      lektion.number == state.currentLektionNumber;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _LektionRowCard(
-                      lektion: lektion,
-                      isCurrent: isCurrent,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => LektionDetailScreen(
-                              lektion: lektion,
-                              isCurrentLektion: isCurrent,
+              children: <Widget>[
+                if (activeBook != null) ...<Widget>[
+                  _BookProgressHeader(book: activeBook),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                if (state.lektions.isEmpty)
+                  EmptyStateView(
+                    icon: Icons.menu_book_rounded,
+                    title: 'No Lektions yet',
+                    subtitle: 'Add your first custom Lektion or import a structured JSON book pack.',
+                    actionLabel: 'Add Lektion',
+                    onAction: activeBook == null
+                        ? null
+                        : () => _showAddLektionDialog(context, ref, activeBook),
+                  )
+                else
+                  ...state.lektions.map((lektion) {
+                    final isCurrent =
+                        lektion.number == state.currentLektionNumber;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _LektionRowCard(
+                        lektion: lektion,
+                        isCurrent: isCurrent,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => LektionDetailScreen(
+                                lektion: lektion,
+                                isCurrentLektion: isCurrent,
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                      onToggleComplete: () {
-                        unawaited(HapticFeedback.selectionClick());
-                        unawaited(
-                          ref
-                              .read(bookControllerProvider.notifier)
-                              .toggleLektionCompleted(lektion),
-                        );
-                      },
-                    ),
-                  );
-                }),
-              if (activeBook != null && state.lektions.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Text(
-                    'Tip: Tap + above to import future books (B1.1, B1.2) as JSON packs.',
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textMuted,
+                          );
+                        },
+                        onToggleComplete: () {
+                          unawaited(HapticFeedback.selectionClick());
+                          unawaited(
+                            ref
+                                .read(bookControllerProvider.notifier)
+                                .toggleLektionCompleted(lektion),
+                          );
+                        },
+                      ),
+                    );
+                  }),
+                if (activeBook != null && state.lektions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text(
+                      'Tip: Tap + above to import future books (B1.1, B1.2) as JSON packs.',
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ),
+              ],
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: PinnedGlassHeader(
+                isScrolled: _isScrolled,
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _BookSwitcherPill(
+                        books: state.books,
+                        activeBook: activeBook,
+                        onSelect: (bookId) {
+                          unawaited(HapticFeedback.selectionClick());
+                          unawaited(
+                            ref
+                                .read(bookControllerProvider.notifier)
+                                .selectBook(bookId),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _AddBookIconButton(
+                      onPressed: () =>
+                          _showAddOptionsSheet(context, ref, activeBook),
+                    ),
+                  ],
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -429,12 +469,13 @@ class _BookSwitcherPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
+    return TranslucentListCard(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.xs,
       ),
       borderRadius: 18,
+      backgroundColor: AppColors.glassSurface.withValues(alpha: 0.72),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
           value: activeBook?.id,
@@ -504,13 +545,14 @@ class _AddBookIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
+    return TranslucentListCard(
       padding: EdgeInsets.zero,
       borderRadius: 18,
+      backgroundColor: AppColors.glassSurface.withValues(alpha: 0.72),
       onTap: onPressed,
       child: const SizedBox(
         width: 52,
-        height: 56,
+        height: 54,
         child: Icon(Icons.add_rounded, color: AppColors.primaryAccent),
       ),
     );
