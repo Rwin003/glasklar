@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/app_database.dart';
 import '../network/gemini_client.dart';
+import '../services/audio_recorder_service.dart';
 import '../services/notification_service.dart';
 import '../services/preferences_service.dart';
 import '../services/secure_storage_service.dart';
@@ -45,6 +46,13 @@ final geminiClientProvider = Provider<GeminiClient>((ref) {
   final client = GeminiClient();
   ref.onDispose(client.dispose);
   return client;
+});
+
+/// Provides microphone voice capture for Roleplay and Sprechen tasks.
+final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
+  final recorder = RecordAudioService();
+  ref.onDispose(recorder.dispose);
+  return recorder;
 });
 
 /// Controls the active tab index in the 4-tab floating glass shell.

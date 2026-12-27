@@ -38,3 +38,19 @@ final class GeminiAudioPart extends GeminiPart {
     },
   };
 }
+
+/// Multi-turn conversation content entry sent inside `contents[]`.
+class GeminiContent {
+  const GeminiContent({required this.role, required this.parts});
+
+  /// Either `'user'` or `'model'`.
+  final String role;
+
+  /// Content parts belonging to this turn.
+  final List<GeminiPart> parts;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'role': role,
+    'parts': parts.map((part) => part.toJson()).toList(),
+  };
+}

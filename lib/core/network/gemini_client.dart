@@ -15,7 +15,7 @@ import 'gemini_models.dart';
 class GeminiClient {
   GeminiClient({
     http.Client? httpClient,
-    this.timeout = const Duration(seconds: 30),
+    this.timeout = const Duration(seconds: 45),
   }) : _httpClient = httpClient ?? http.Client();
 
   static const String _baseUrl =
@@ -31,6 +31,7 @@ class GeminiClient {
     required String? apiKey,
     required String model,
     required List<GeminiPart> parts,
+    List<GeminiContent>? history,
     String? systemInstruction,
     Map<String, Object?>? responseSchema,
     double temperature = 0.4,
@@ -55,6 +56,7 @@ class GeminiClient {
           ],
         },
       'contents': <Map<String, Object?>>[
+        if (history != null) ...history.map((turn) => turn.toJson()),
         <String, Object?>{
           'role': 'user',
           'parts': parts.map((part) => part.toJson()).toList(),
@@ -98,8 +100,9 @@ class GeminiClient {
       );
     }
 
+    final decodedBody = utf8.decode(response.bodyBytes, allowMalformed: true);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final apiMessage = _extractErrorMessage(response.body);
+      final apiMessage = _extractErrorMessage(decodedBody);
       return Err<Map<String, dynamic>>(
         ApiFailure(
           statusCode: response.statusCode,
@@ -108,7 +111,7 @@ class GeminiClient {
       );
     }
 
-    return parseStructuredResponse(response.body);
+    return parseStructuredResponse(decodedBody);
   }
 
   /// Sends a minimal structured ping to verify [apiKey] and [model] connectivity.

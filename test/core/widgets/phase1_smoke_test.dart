@@ -16,6 +16,10 @@ import 'package:deutschflow/features/book/domain/entities/book_entities.dart';
 import 'package:deutschflow/features/book/domain/entities/curriculum_book_pack.dart';
 import 'package:deutschflow/features/book/domain/repositories/curriculum_repository.dart';
 import 'package:deutschflow/features/book/presentation/controllers/book_controller.dart';
+import 'package:deutschflow/features/practice/domain/entities/roleplay_models.dart';
+import 'package:deutschflow/features/practice/domain/entities/weekly_exam_models.dart';
+import 'package:deutschflow/features/practice/domain/repositories/practice_repository.dart';
+import 'package:deutschflow/features/practice/presentation/controllers/practice_providers.dart';
 import 'package:deutschflow/features/today/domain/entities/study_session.dart';
 import 'package:deutschflow/features/today/domain/repositories/study_session_repository.dart';
 import 'package:deutschflow/features/today/presentation/controllers/study_timer_controller.dart';
@@ -313,6 +317,43 @@ class _FakeDictionaryRepository implements DictionaryRepository {
       const Success<int>(1);
 }
 
+class _FakePracticeRepository implements PracticeRepository {
+  @override
+  Future<Result<List<WeeklyExamRecord>>> getAllExams() async =>
+      const Success<List<WeeklyExamRecord>>(<WeeklyExamRecord>[]);
+
+  @override
+  Future<Result<List<WeaknessRecord>>> getRankedWeaknesses() async =>
+      const Success<List<WeaknessRecord>>(<WeaknessRecord>[]);
+
+  @override
+  Future<Result<List<WeeklyExamRecord>>> getRecentExams({
+    int limit = 10,
+  }) async => const Success<List<WeeklyExamRecord>>(<WeeklyExamRecord>[]);
+
+  @override
+  Future<Result<LeitnerImportResult>> importSuggestedVocabToLeitner(
+    List<SuggestedVocab> vocabItems, {
+    required DateTime today,
+  }) async => const Success<LeitnerImportResult>(
+    LeitnerImportResult(addedCount: 0, skippedCount: 0),
+  );
+
+  @override
+  Future<Result<int>> insertExam(WeeklyExamRecord exam) async =>
+      const Success<int>(1);
+
+  @override
+  Future<Result<void>> resolveWeakness(int weaknessId) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<void>> upsertWeaknesses(
+    List<DetectedWeakness> weaknesses, {
+    required DateTime today,
+  }) async => const Success<void>(null);
+}
+
 void main() {
   setUp(() {
     AppTypography.useGoogleFonts = false;
@@ -435,6 +476,9 @@ void main() {
           dictionaryRepositoryProvider.overrideWithValue(
             _FakeDictionaryRepository(),
           ),
+          practiceRepositoryProvider.overrideWithValue(
+            _FakePracticeRepository(),
+          ),
         ],
         child: const DeutschFlowApp(),
       ),
@@ -481,7 +525,8 @@ void main() {
       find.descendant(of: navBar, matching: find.text('Practice')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AI Roleplay & Mini-Goethe Exam'), findsOneWidget);
+    expect(find.text('AI Voice Roleplay'), findsOneWidget);
+    expect(find.text('Weekly Exam (Mini-Goethe)'), findsOneWidget);
 
     // Switch to Vocab tab
     await tester.tap(find.descendant(of: navBar, matching: find.text('Vocab')));
