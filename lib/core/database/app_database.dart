@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -6,13 +8,18 @@ import '../../features/vocab/data/dictionary_seeder.dart';
 import '../constants/app_constants.dart';
 import 'database_schema.dart';
 
-/// Injectable SQLite database manager with FTS5 support and versioned migrations.
+/// Injectable SQLite database manager with optional FTS5 support and versioned migrations.
+///
+/// On Android OEM builds whose system SQLite lacks the `fts5` module, core
+/// tables and seeding complete normally while offline dictionary search falls
+/// back automatically to the indexed `word_normalized` column.
 class AppDatabase {
   AppDatabase({
     DatabaseFactory? databaseFactory,
     this._pathOverride,
     CurriculumPackLoader? curriculumPackLoader,
     StarterDictionaryLoader? starterDictionaryLoader,
+    this.enableFts5 = true,
   }) : _databaseFactory = databaseFactory ?? sqfliteDatabaseFactoryDefault,
        _curriculumPackLoader =
            curriculumPackLoader ?? CurriculumSeeder.loadBundledAssetPacks,
@@ -25,9 +32,17 @@ class AppDatabase {
   final CurriculumPackLoader _curriculumPackLoader;
   final StarterDictionaryLoader _starterDictionaryLoader;
 
+  /// Controls whether FTS5 virtual table setup is attempted (set `false` in tests
+  /// to simulate Android devices whose SQLite lacks the `fts5` module).
+  final bool enableFts5;
+
   Database? _database;
   Future<Database>? _openingFuture;
   bool _seededBundledData = false;
+  bool _isFts5Available = false;
+
+  /// Whether SQLite FTS5 (`dictionary_fts`) is available and healthy on this device.
+  bool get isFts5Available => _isFts5Available;
 
   /// Lazily opens, migrates, and idempotently seeds the SQLite [Database].
   ///
@@ -62,6 +77,7 @@ class AppDatabase {
         ),
       );
       _database = opened;
+      _isFts5Available = await _probeFts5Availability(opened);
 
       if (!_seededBundledData) {
         await _seedBundledDataSafely(opened);
@@ -71,6 +87,33 @@ class AppDatabase {
       return opened;
     } finally {
       _openingFuture = null;
+    }
+  }
+
+  Future<bool> _probeFts5Availability(Database db) async {
+    if (!enableFts5) {
+      await DatabaseSchema.dropFts5Artifacts(db);
+      return false;
+    }
+    try {
+      final rows = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'virtual table') AND name = ?",
+        <Object?>[DatabaseSchema.dictionaryFtsTable],
+      );
+      if (rows.isEmpty) {
+        return false;
+      }
+      await db.rawQuery(
+        'SELECT rowid FROM ${DatabaseSchema.dictionaryFtsTable} LIMIT 1',
+      );
+      return true;
+    } catch (e) {
+      developer.log(
+        'FTS5 probe failed; disabling FTS5 and using indexed fallback ($e).',
+        name: 'Glasklar.Database',
+      );
+      await DatabaseSchema.dropFts5Artifacts(db);
+      return false;
     }
   }
 
@@ -84,9 +127,15 @@ class AppDatabase {
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    // sqflite already runs onCreate inside an exclusive transaction.
-    for (final statement in DatabaseSchema.createStatements) {
+    // 1. Always create core tables & indexes first (completely independent of FTS5).
+    for (final statement in DatabaseSchema.coreCreateStatements) {
       await db.execute(statement);
+    }
+    // 2. Try optional FTS5 setup without failing DB creation if unavailable.
+    if (enableFts5) {
+      _isFts5Available = await DatabaseSchema.trySetupFts5(db);
+    } else {
+      _isFts5Available = false;
     }
   }
 
@@ -100,12 +149,31 @@ class AppDatabase {
         case 2:
           await DatabaseSchema.ensureBooksTableSchema(db);
         case 3:
-          for (final statement in DatabaseSchema.migrateV2ToV3Statements) {
-            await db.execute(statement);
+          await DatabaseSchema.ensureDictionaryEntriesSchema(db);
+          await DatabaseSchema.copyLegacyFtsToEntriesIfPresent(db);
+          await DatabaseSchema.dropFts5Artifacts(db);
+          if (enableFts5) {
+            _isFts5Available = await DatabaseSchema.trySetupFts5(
+              db,
+              rebuild: true,
+            );
+          } else {
+            _isFts5Available = false;
           }
         case 4:
-          // Self-healing pass for any upgraded device missing books columns/index.
           await DatabaseSchema.ensureBooksTableSchema(db);
+        case 5:
+          await DatabaseSchema.ensureBooksTableSchema(db);
+          await DatabaseSchema.ensureDictionaryEntriesSchema(db);
+          if (enableFts5) {
+            _isFts5Available = await DatabaseSchema.trySetupFts5(
+              db,
+              rebuild: true,
+            );
+          } else {
+            await DatabaseSchema.dropFts5Artifacts(db);
+            _isFts5Available = false;
+          }
         default:
           break;
       }
@@ -118,8 +186,11 @@ class AppDatabase {
       if (packs.isNotEmpty) {
         await CurriculumSeeder.seedRawJsonPacks(db, packs);
       }
-    } catch (_) {
-      // Allow opening DB even in headless environments where assets are not bound.
+    } catch (e) {
+      developer.log(
+        'Curriculum seeding skipped/failed ($e).',
+        name: 'Glasklar.Database',
+      );
     }
 
     try {
@@ -127,8 +198,11 @@ class AppDatabase {
       if (starterJson.trim().isNotEmpty) {
         await DictionarySeeder.seedStarterData(db, starterJson: starterJson);
       }
-    } catch (_) {
-      // Allow opening DB safely when assets are unavailable in unit tests.
+    } catch (e) {
+      developer.log(
+        'Starter dictionary seeding skipped/failed ($e).',
+        name: 'Glasklar.Database',
+      );
     }
   }
 
@@ -138,6 +212,7 @@ class AppDatabase {
     _database = null;
     _openingFuture = null;
     _seededBundledData = false;
+    _isFts5Available = false;
     if (current != null && current.isOpen) {
       await current.close();
     }

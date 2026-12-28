@@ -8,6 +8,7 @@ import '../../../core/database/database_schema.dart';
 import '../../../core/error/failure.dart';
 import '../../../core/error/result.dart';
 import '../../../core/services/preferences_service.dart';
+import '../../../core/utils/german_text_normalizer.dart';
 import '../domain/entities/backup_payload.dart';
 import '../domain/services/backup_service.dart';
 
@@ -380,6 +381,7 @@ class BackupServiceImpl implements BackupService {
           );
           final payload = <String, Object?>{
             'word': word,
+            'word_normalized': GermanTextNormalizer.normalize(word),
             'article': article,
             'plural': _nullableString(row['plural']),
             'verb_forms': _nullableString(row['verb_forms']),

@@ -10,6 +10,7 @@ import '../../../core/services/preferences_service.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/german_article_helper.dart';
+import '../../../core/utils/german_text_normalizer.dart';
 import '../domain/entities/dictionary_entry.dart';
 import '../domain/repositories/dictionary_repository.dart';
 
@@ -77,37 +78,83 @@ class DictionaryRepositoryImpl implements DictionaryRepository {
       final db = await _appDatabase.database;
       final matchQuery = buildFts5MatchQuery(trimmed);
 
-      final List<Map<String, Object?>> rows;
-      if (matchQuery.isNotEmpty) {
-        rows = await db.rawQuery(
-          '''
-          SELECT e.*
-          FROM ${DatabaseSchema.dictionaryFtsTable} f
-          INNER JOIN ${DatabaseSchema.dictionaryEntriesTable} e
-            ON e.id = f.rowid
-          WHERE ${DatabaseSchema.dictionaryFtsTable} MATCH ?
-          ORDER BY bm25(${DatabaseSchema.dictionaryFtsTable}) ASC,
-                   LENGTH(e.word) ASC
-          LIMIT ?
-          ''',
-          <Object?>[matchQuery, limit],
-        );
-      } else {
-        final likePattern = '%$trimmed%';
-        rows = await db.query(
-          DatabaseSchema.dictionaryEntriesTable,
-          where: 'word LIKE ? OR persian_meaning LIKE ?',
-          whereArgs: <Object?>[likePattern, likePattern],
-          limit: limit,
-        );
+      if (_appDatabase.isFts5Available && matchQuery.isNotEmpty) {
+        try {
+          final rows = await db.rawQuery(
+            '''
+            SELECT e.*
+            FROM ${DatabaseSchema.dictionaryFtsTable} f
+            INNER JOIN ${DatabaseSchema.dictionaryEntriesTable} e
+              ON e.id = f.rowid
+            WHERE ${DatabaseSchema.dictionaryFtsTable} MATCH ?
+            ORDER BY bm25(${DatabaseSchema.dictionaryFtsTable}) ASC,
+                     LENGTH(e.word) ASC
+            LIMIT ?
+            ''',
+            <Object?>[matchQuery, limit],
+          );
+          return Success<List<DictionaryEntry>>(rows.map(_fromRow).toList());
+        } catch (_) {
+          // Transparently fall back to indexed word_normalized search.
+        }
       }
 
-      return Success<List<DictionaryEntry>>(rows.map(_fromRow).toList());
+      final fallbackRows = await _searchNormalizedFallback(
+        db,
+        trimmed,
+        limit: limit,
+      );
+      return Success<List<DictionaryEntry>>(
+        fallbackRows.map(_fromRow).toList(),
+      );
     } catch (e) {
       return Err<List<DictionaryEntry>>(
         DatabaseFailure(message: 'Offline dictionary search failed.', cause: e),
       );
     }
+  }
+
+  Future<List<Map<String, Object?>>> _searchNormalizedFallback(
+    Database db,
+    String rawQuery, {
+    required int limit,
+  }) async {
+    final normalized = GermanTextNormalizer.normalize(rawQuery);
+    final escapedNorm = GermanTextNormalizer.escapeLikePattern(normalized);
+    final escapedRaw = GermanTextNormalizer.escapeLikePattern(rawQuery);
+    final prefixNorm = '$escapedNorm%';
+    final containsNorm = '%$escapedNorm%';
+    final containsRaw = '%$escapedRaw%';
+
+    return db.rawQuery(
+      '''
+      SELECT *
+      FROM ${DatabaseSchema.dictionaryEntriesTable}
+      WHERE word_normalized LIKE ? ESCAPE '\\'
+         OR word_normalized LIKE ? ESCAPE '\\'
+         OR word LIKE ? ESCAPE '\\'
+         OR persian_meaning LIKE ? ESCAPE '\\'
+      ORDER BY
+        CASE
+          WHEN word_normalized = ? THEN 0
+          WHEN word_normalized LIKE ? ESCAPE '\\' THEN 1
+          WHEN word_normalized LIKE ? ESCAPE '\\' THEN 2
+          ELSE 3
+        END ASC,
+        LENGTH(word) ASC
+      LIMIT ?
+      ''',
+      <Object?>[
+        prefixNorm,
+        containsNorm,
+        containsRaw,
+        containsRaw,
+        normalized,
+        prefixNorm,
+        containsNorm,
+        limit,
+      ],
+    );
   }
 
   @override
@@ -228,8 +275,10 @@ class DictionaryRepositoryImpl implements DictionaryRepository {
         limit: 1,
       );
 
+      final cleanedWord = entry.word.trim();
       final payload = <String, Object?>{
-        'word': entry.word.trim(),
+        'word': cleanedWord,
+        'word_normalized': GermanTextNormalizer.normalize(cleanedWord),
         'article': articleValue,
         'plural': _cleanNullable(entry.plural),
         'verb_forms': _cleanNullable(entry.verbForms),
@@ -443,6 +492,7 @@ class DictionaryRepositoryImpl implements DictionaryRepository {
               DatabaseSchema.dictionaryEntriesTable,
               <String, Object?>{
                 'word': word,
+                'word_normalized': GermanTextNormalizer.normalize(word),
                 'article': article,
                 'plural': columns.contains('plural')
                     ? _cleanNullable(row['plural'])

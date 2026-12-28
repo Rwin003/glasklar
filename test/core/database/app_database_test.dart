@@ -5,6 +5,7 @@ import 'package:deutschflow/core/database/database_schema.dart';
 import 'package:deutschflow/features/book/data/curriculum_seeder.dart';
 import 'package:deutschflow/features/vocab/data/dictionary_seeder.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -154,5 +155,127 @@ void main() {
       <Object?>['Überraschung*'],
     );
     expect(aiHits, hasLength(1));
+  });
+
+  test('v4 to v5 migration adds word_normalized column, index, and backfills existing rows', () async {
+    final tempDir = await Directory.systemTemp.createTemp('glasklar_v4_v5_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    final dbPath = p.join(tempDir.path, 'legacy_v4.db');
+
+    final v4Db = await databaseFactoryFfi.openDatabase(
+      dbPath,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, _) async {
+          await db.execute('''
+              CREATE TABLE books (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                book_key TEXT UNIQUE,
+                title TEXT NOT NULL,
+                level TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 0
+              )
+            ''');
+          await db.execute('''
+              CREATE TABLE lektions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                book_id INTEGER NOT NULL,
+                number INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                grammar_topics_json TEXT NOT NULL,
+                roleplay_scenario TEXT NOT NULL,
+                is_completed INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(book_id, number)
+              )
+            ''');
+          await db.execute('''
+              CREATE TABLE book_vocab (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lektion_id INTEGER NOT NULL,
+                word TEXT NOT NULL,
+                article TEXT,
+                plural TEXT,
+                verb_forms TEXT,
+                persian_meaning TEXT NOT NULL,
+                example_de TEXT,
+                example_fa TEXT
+              )
+            ''');
+          // v4 dictionary_entries WITHOUT word_normalized column.
+          await db.execute('''
+              CREATE TABLE dictionary_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                word TEXT NOT NULL,
+                article TEXT,
+                plural TEXT,
+                verb_forms TEXT,
+                persian_meaning TEXT NOT NULL,
+                example_de TEXT,
+                example_fa TEXT,
+                source TEXT NOT NULL DEFAULT 'starter',
+                updated_at TEXT NOT NULL
+              )
+            ''');
+          await db.insert('dictionary_entries', <String, Object?>{
+            'word': 'Straße',
+            'article': 'die',
+            'persian_meaning': 'خیابان',
+            'source': 'starter',
+            'updated_at': '2026-12-01T00:00:00Z',
+          });
+          await db.insert('dictionary_entries', <String, Object?>{
+            'word': 'Äpfel',
+            'article': 'die',
+            'persian_meaning': 'سیب‌ها',
+            'source': 'starter',
+            'updated_at': '2026-12-01T00:00:00Z',
+          });
+          await db.insert('dictionary_entries', <String, Object?>{
+            'word': 'über',
+            'persian_meaning': 'درباره / بالای',
+            'source': 'starter',
+            'updated_at': '2026-12-01T00:00:00Z',
+          });
+        },
+      ),
+    );
+    await v4Db.close();
+
+    final upgraded = AppDatabase(
+      databaseFactory: databaseFactoryFfi,
+      pathOverride: dbPath,
+      curriculumPackLoader: () async => const <String>[],
+      starterDictionaryLoader: () async => '',
+      enableFts5: false,
+    );
+    addTearDown(upgraded.close);
+
+    final db = await upgraded.database;
+    expect(upgraded.isFts5Available, isFalse);
+
+    final indexes = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    );
+    expect(
+      indexes.map((row) => row['name']),
+      contains('idx_dictionary_word_normalized'),
+    );
+
+    final rows = await db.query(
+      DatabaseSchema.dictionaryEntriesTable,
+      orderBy: 'id ASC',
+    );
+    final normalizedByWord = <String, String>{
+      for (final row in rows)
+        row['word'] as String: row['word_normalized'] as String,
+    };
+    expect(normalizedByWord['Straße'], 'strasse');
+    expect(normalizedByWord['Äpfel'], 'apfel');
+    expect(normalizedByWord['über'], 'uber');
   });
 }

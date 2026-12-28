@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:deutschflow/core/database/app_database.dart';
+import 'package:deutschflow/core/database/database_schema.dart';
 import 'package:deutschflow/core/error/failure.dart';
 import 'package:deutschflow/core/network/gemini_client.dart';
 import 'package:deutschflow/core/services/preferences_service.dart';
 import 'package:deutschflow/core/services/secure_storage_service.dart';
+import 'package:deutschflow/features/book/data/curriculum_repository_impl.dart';
 import 'package:deutschflow/features/vocab/data/dictionary_repository_impl.dart';
 import 'package:deutschflow/features/vocab/domain/entities/dictionary_entry.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,5 +240,100 @@ void main() {
 
     final hit = await repo.searchOffline('Fernweh');
     expect(hit.valueOrNull!.first.source, DictionarySource.imported);
+  });
+
+  test('non-FTS5 fallback supports seeding, createCustomBook, umlaut/Persian search, and AI cache', () async {
+    final noFtsDb = AppDatabase(
+      databaseFactory: databaseFactoryFfi,
+      pathOverride: inMemoryDatabasePath,
+      curriculumPackLoader: () async => <String>[
+        await File('assets/curriculum/menschen_a2_1.json').readAsString(),
+        await File('assets/curriculum/menschen_a2_2.json').readAsString(),
+      ],
+      starterDictionaryLoader: () async =>
+          File('assets/dictionary/starter_a1_a2.json').readAsString(),
+      enableFts5: false,
+    );
+    addTearDown(noFtsDb.close);
+
+    final db = await noFtsDb.database;
+    expect(noFtsDb.isFts5Available, isFalse);
+
+    // Confirm no FTS5 virtual table or sync triggers exist.
+    final ftsObjects = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE name = ? OR type = 'trigger'",
+      <Object?>[DatabaseSchema.dictionaryFtsTable],
+    );
+    expect(ftsObjects, isEmpty);
+
+    // Curriculum seeding + createCustomBook succeed cleanly without FTS5.
+    final curriculumRepo = CurriculumRepositoryImpl(noFtsDb);
+    final books = (await curriculumRepo.getBooks()).valueOrNull!;
+    expect(books, hasLength(2));
+    final created = await curriculumRepo.createCustomBook(
+      title: 'Menschen B1.1',
+      cefrLevel: 'B1.1',
+    );
+    expect(created.isSuccess, isTrue);
+
+    // Starter dictionary seeded with normalized values.
+    await secureStorage.writeGeminiApiKey('mock-key');
+    final geminiClient = GeminiClient(
+      httpClient: MockClient(
+        (_) async => http.Response(
+          _geminiEnvelope(
+            jsonEncode(<String, Object?>{
+              'word': 'Übung',
+              'article': 'die',
+              'plural': 'die Übungen',
+              'persian_meaning': 'تمرین',
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+        ),
+      ),
+    );
+    addTearDown(geminiClient.dispose);
+
+    final repo = DictionaryRepositoryImpl(
+      appDatabase: noFtsDb,
+      geminiClient: geminiClient,
+      secureStorage: secureStorage,
+      preferences: preferences,
+      externalDbFactory: databaseFactoryFfi,
+    );
+
+    expect((await repo.getEntryCount()).valueOrNull, greaterThanOrEqualTo(300));
+
+    // German prefix & diacritic-folded queries.
+    expect(
+      (await repo.searchOffline('Bahnh')).valueOrNull!
+          .any((e) => e.word == 'Bahnhof'),
+      isTrue,
+    );
+    expect(
+      (await repo.searchOffline('offnungs')).valueOrNull!
+          .any((e) => e.word == 'Öffnungszeiten'),
+      isTrue,
+    );
+    expect(
+      (await repo.searchOffline('strasse')).valueOrNull!
+          .any((e) => e.word == 'Straße'),
+      isTrue,
+    );
+    expect(
+      (await repo.searchOffline('داروخانه')).valueOrNull!
+          .any((e) => e.word == 'Apotheke'),
+      isTrue,
+    );
+
+    // AI Deep Lookup caches locally and is immediately searchable without FTS5.
+    final aiLookup = await repo.lookupWithAiAndCache('Übung');
+    expect(aiLookup.isSuccess, isTrue);
+    final cachedHit = (await repo.searchOffline('ubung')).valueOrNull!;
+    expect(cachedHit.any((e) => e.word == 'Übung'), isTrue);
   });
 }

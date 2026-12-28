@@ -8,6 +8,7 @@ import '../../../core/database/database_schema.dart';
 import '../../../core/error/failure.dart';
 import '../../../core/error/result.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../core/utils/german_text_normalizer.dart';
 import '../domain/entities/book_entities.dart';
 import '../domain/entities/curriculum_book_pack.dart';
 import '../domain/entities/pdf_lektion_import.dart';
@@ -394,11 +395,12 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
             savedVocab++;
           }
 
-          // Insert into normalized dictionary_entries (triggers keep FTS5 in sync).
+          // Insert into normalized dictionary_entries (FTS5 synced if available).
           final dictRowId = await txn.insert(
             DatabaseSchema.dictionaryEntriesTable,
             <String, Object?>{
               'word': cleanedWord,
+              'word_normalized': GermanTextNormalizer.normalize(cleanedWord),
               'article': article,
               'plural': plural,
               'verb_forms': verbForms,

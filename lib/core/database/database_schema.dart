@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:sqflite/sqflite.dart';
 
 /// Normalized SQLite table names, column constants, and DDL statements.
@@ -13,8 +15,20 @@ abstract final class DatabaseSchema {
   static const String weeklyExamsTable = 'weekly_exams';
   static const String weaknessesTable = 'weaknesses';
 
-  /// DDL for all normalized tables, FTS5 virtual table, and triggers (v4).
-  static const List<String> createStatements = <String>[
+  /// SQLite expression matching `GermanTextNormalizer.normalize` for umlauts & `ß`.
+  static String sqlNormalizeWordExpr(String column) {
+    return 'LOWER(TRIM('
+        'REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE('
+        "COALESCE($column, ''), "
+        "'ß', 'ss'), "
+        "'Ä', 'a'), 'ä', 'a'), "
+        "'Ö', 'o'), 'ö', 'o'), "
+        "'Ü', 'u'), 'ü', 'u')"
+        '))';
+  }
+
+  /// Core DDL for all tables and standard indexes (v5) — zero FTS5 dependency.
+  static const List<String> coreCreateStatements = <String>[
     '''
     CREATE TABLE $booksTable (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +95,7 @@ abstract final class DatabaseSchema {
     CREATE UNIQUE INDEX idx_leitner_word_article
     ON $leitnerCardsTable (LOWER(word), COALESCE(article, ''))
     ''',
-    ..._dictionaryV3DdlStatements,
+    ..._dictionaryEntriesDdlStatements,
     '''
     CREATE TABLE $studySessionsTable (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,29 +132,8 @@ abstract final class DatabaseSchema {
     ''',
   ];
 
-  static const List<String> _dictionaryV3DdlStatements = <String>[
-    '''
-    CREATE TABLE IF NOT EXISTS $dictionaryEntriesTable (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      word TEXT NOT NULL,
-      article TEXT,
-      plural TEXT,
-      verb_forms TEXT,
-      persian_meaning TEXT NOT NULL,
-      example_de TEXT,
-      example_fa TEXT,
-      source TEXT NOT NULL DEFAULT 'starter',
-      updated_at TEXT NOT NULL
-    )
-    ''',
-    '''
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_dict_word_article
-    ON $dictionaryEntriesTable (LOWER(word), COALESCE(article, ''))
-    ''',
-    '''
-    CREATE INDEX IF NOT EXISTS idx_dict_source
-    ON $dictionaryEntriesTable (source)
-    ''',
+  /// Optional FTS5 virtual table and sync triggers (skipped on devices lacking FTS5).
+  static const List<String> fts5CreateStatements = <String>[
     '''
     CREATE VIRTUAL TABLE IF NOT EXISTS $dictionaryFtsTable USING fts5(
       word,
@@ -201,8 +194,44 @@ abstract final class DatabaseSchema {
     ''',
   ];
 
+  /// Legacy combined DDL list (kept for reference / backwards compatibility).
+  static const List<String> createStatements = <String>[
+    ...coreCreateStatements,
+    ...fts5CreateStatements,
+  ];
+
+  static const List<String> _dictionaryEntriesDdlStatements = <String>[
+    '''
+    CREATE TABLE IF NOT EXISTS $dictionaryEntriesTable (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word TEXT NOT NULL,
+      word_normalized TEXT NOT NULL DEFAULT '',
+      article TEXT,
+      plural TEXT,
+      verb_forms TEXT,
+      persian_meaning TEXT NOT NULL,
+      example_de TEXT,
+      example_fa TEXT,
+      source TEXT NOT NULL DEFAULT 'starter',
+      updated_at TEXT NOT NULL
+    )
+    ''',
+    '''
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_dict_word_article
+    ON $dictionaryEntriesTable (LOWER(word), COALESCE(article, ''))
+    ''',
+    '''
+    CREATE INDEX IF NOT EXISTS idx_dict_source
+    ON $dictionaryEntriesTable (source)
+    ''',
+    '''
+    CREATE INDEX IF NOT EXISTS idx_dictionary_word_normalized
+    ON $dictionaryEntriesTable (word_normalized)
+    ''',
+  ];
+
   /// Idempotently ensures the `books` table, its unique `book_key` index, and
-  /// `book_vocab` match the v4 schema without wiping existing user rows.
+  /// `book_vocab` match the v5 schema without wiping existing user rows.
   static Future<void> ensureBooksTableSchema(DatabaseExecutor db) async {
     final columnRows = await db.rawQuery('PRAGMA table_info($booksTable)');
     final columns = columnRows
@@ -227,7 +256,6 @@ abstract final class DatabaseSchema {
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_books_book_key ON $booksTable (book_key)',
     );
 
-    // Backfill legacy/blank book keys safely so lookups remain consistent.
     await db.execute('''
       UPDATE $booksTable
       SET book_key = 'menschen_a2_1',
@@ -274,6 +302,79 @@ abstract final class DatabaseSchema {
     ''');
   }
 
+  /// Idempotently ensures `dictionary_entries` has `word_normalized`, its index,
+  /// and backfilled normalized values for all existing rows.
+  static Future<void> ensureDictionaryEntriesSchema(DatabaseExecutor db) async {
+    await db.execute(_dictionaryEntriesDdlStatements.first);
+
+    final columnRows = await db.rawQuery(
+      'PRAGMA table_info($dictionaryEntriesTable)',
+    );
+    final columns = columnRows
+        .map((row) => (row['name'] as String? ?? '').toLowerCase())
+        .toSet();
+
+    if (!columns.contains('word_normalized')) {
+      await db.execute(
+        "ALTER TABLE $dictionaryEntriesTable ADD COLUMN word_normalized TEXT NOT NULL DEFAULT ''",
+      );
+    }
+
+    for (final indexStmt in _dictionaryEntriesDdlStatements.skip(1)) {
+      await db.execute(indexStmt);
+    }
+
+    await db.execute('''
+      UPDATE $dictionaryEntriesTable
+      SET word_normalized = ${sqlNormalizeWordExpr('word')}
+      WHERE word_normalized = ''
+    ''');
+  }
+
+  /// Attempts to create the optional FTS5 virtual table and sync triggers.
+  ///
+  /// Returns `false` (and drops any partial triggers) when the device's system
+  /// SQLite build lacks the `fts5` module (e.g., some Android OEM ROMs).
+  static Future<bool> trySetupFts5(
+    DatabaseExecutor db, {
+    bool rebuild = false,
+  }) async {
+    try {
+      for (final statement in fts5CreateStatements) {
+        await db.execute(statement);
+      }
+      if (rebuild) {
+        await db.execute(
+          "INSERT INTO $dictionaryFtsTable($dictionaryFtsTable) VALUES('rebuild')",
+        );
+      }
+      return true;
+    } catch (e) {
+      developer.log(
+        'SQLite FTS5 unavailable; falling back to indexed word_normalized search ($e).',
+        name: 'Glasklar.Database',
+      );
+      await dropFts5Artifacts(db);
+      return false;
+    }
+  }
+
+  /// Drops FTS5 triggers and virtual table safely so inserts never fail.
+  static Future<void> dropFts5Artifacts(DatabaseExecutor db) async {
+    for (final stmt in const <String>[
+      'DROP TRIGGER IF EXISTS dictionary_entries_ai',
+      'DROP TRIGGER IF EXISTS dictionary_entries_ad',
+      'DROP TRIGGER IF EXISTS dictionary_entries_au',
+      'DROP TABLE IF EXISTS $dictionaryFtsTable',
+    ]) {
+      try {
+        await db.execute(stmt);
+      } catch (_) {
+        // Ignore cleanup failures if module/table was never created.
+      }
+    }
+  }
+
   /// Incremental migration statements from schema version 1 to version 2.
   static const List<String> migrateV1ToV2Statements = <String>[
     'ALTER TABLE $booksTable ADD COLUMN book_key TEXT',
@@ -304,53 +405,42 @@ abstract final class DatabaseSchema {
     ''',
   ];
 
-  /// Incremental migration statements from schema version 2 to version 3.
-  ///
-  /// Moves dictionary storage to normalized [dictionaryEntriesTable] backed by
-  /// an external-content FTS5 virtual table kept in sync via SQLite triggers.
-  static const List<String> migrateV2ToV3Statements = <String>[
-    '''
-    CREATE TABLE IF NOT EXISTS $dictionaryEntriesTable (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      word TEXT NOT NULL,
-      article TEXT,
-      plural TEXT,
-      verb_forms TEXT,
-      persian_meaning TEXT NOT NULL,
-      example_de TEXT,
-      example_fa TEXT,
-      source TEXT NOT NULL DEFAULT 'starter',
-      updated_at TEXT NOT NULL
-    )
-    ''',
-    '''
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_dict_word_article
-    ON $dictionaryEntriesTable (LOWER(word), COALESCE(article, ''))
-    ''',
-    '''
-    CREATE INDEX IF NOT EXISTS idx_dict_source
-    ON $dictionaryEntriesTable (source)
-    ''',
-    '''
-    INSERT OR IGNORE INTO $dictionaryEntriesTable (
-      word, article, plural, verb_forms, persian_meaning,
-      example_de, example_fa, source, updated_at
-    )
-    SELECT
-      TRIM(word),
-      NULLIF(TRIM(COALESCE(article, '')), ''),
-      NULLIF(TRIM(COALESCE(plural, '')), ''),
-      NULLIF(TRIM(COALESCE(verb_forms, '')), ''),
-      TRIM(persian_meaning),
-      NULLIF(TRIM(COALESCE(example_de, '')), ''),
-      NULLIF(TRIM(COALESCE(example_fa, '')), ''),
-      COALESCE(NULLIF(TRIM(COALESCE(source, '')), ''), 'starter'),
-      CURRENT_TIMESTAMP
-    FROM $dictionaryFtsTable
-    WHERE TRIM(COALESCE(word, '')) != '' AND TRIM(COALESCE(persian_meaning, '')) != ''
-    ''',
-    'DROP TABLE IF EXISTS $dictionaryFtsTable',
-    ..._dictionaryV3DdlStatements,
-    "INSERT INTO $dictionaryFtsTable($dictionaryFtsTable) VALUES('rebuild')",
-  ];
+  /// Safely copies legacy v1/v2 `dictionary_fts` rows if present before v3 rebuild.
+  static Future<void> copyLegacyFtsToEntriesIfPresent(
+    DatabaseExecutor db,
+  ) async {
+    try {
+      final rows = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'virtual table') AND name = ?",
+        <Object?>[dictionaryFtsTable],
+      );
+      if (rows.isEmpty) {
+        return;
+      }
+      await db.execute('''
+        INSERT OR IGNORE INTO $dictionaryEntriesTable (
+          word, word_normalized, article, plural, verb_forms, persian_meaning,
+          example_de, example_fa, source, updated_at
+        )
+        SELECT
+          TRIM(word),
+          ${sqlNormalizeWordExpr('word')},
+          NULLIF(TRIM(COALESCE(article, '')), ''),
+          NULLIF(TRIM(COALESCE(plural, '')), ''),
+          NULLIF(TRIM(COALESCE(verb_forms, '')), ''),
+          TRIM(persian_meaning),
+          NULLIF(TRIM(COALESCE(example_de, '')), ''),
+          NULLIF(TRIM(COALESCE(example_fa, '')), ''),
+          COALESCE(NULLIF(TRIM(COALESCE(source, '')), ''), 'starter'),
+          CURRENT_TIMESTAMP
+        FROM $dictionaryFtsTable
+        WHERE TRIM(COALESCE(word, '')) != '' AND TRIM(COALESCE(persian_meaning, '')) != ''
+      ''');
+    } catch (e) {
+      developer.log(
+        'Skipped legacy dictionary_fts copy during migration ($e).',
+        name: 'Glasklar.Database',
+      );
+    }
+  }
 }

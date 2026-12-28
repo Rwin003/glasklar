@@ -321,13 +321,7 @@ void main() {
                 UNIQUE(book_id, number)
               )
             ''');
-          for (final stmt in DatabaseSchema.migrateV2ToV3Statements.where(
-            (s) =>
-                !s.contains('FROM dictionary_fts') &&
-                !s.startsWith('DROP TABLE'),
-          )) {
-            await db.execute(stmt);
-          }
+          await DatabaseSchema.ensureDictionaryEntriesSchema(db);
           await db.insert('books', <String, Object?>{
             'title': 'Legacy Custom',
             'level': 'A2.2',
