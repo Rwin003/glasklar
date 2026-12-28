@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/network/gemini_client.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/services/preferences_service.dart';
 
 /// Immutable UI state for the 3-step first-launch onboarding wizard.
 class OnboardingState {
@@ -97,21 +101,43 @@ class OnboardingController extends Notifier<OnboardingState> {
       clearConnectionStatus: true,
     );
 
-    final model = ref.read(preferencesServiceProvider).geminiModel;
-    final result = await ref
-        .read(geminiClientProvider)
-        .testConnection(apiKey: trimmed, model: model);
+    final client = ref.read(geminiClientProvider);
+    final prefs = ref.read(preferencesServiceProvider);
+    var targetModel = prefs.geminiModel;
+
+    final discovery = await client.listAvailableModels(apiKey: trimmed);
+    if (!ref.mounted) {
+      return;
+    }
+    final models = discovery.valueOrNull;
+    if (models != null && models.isNotEmpty) {
+      await prefs.setDiscoveredGeminiModels(models);
+      final best = GeminiClient.pickBestDefaultFlashModel(models);
+      if (best != null &&
+          (!models.any((m) => m.id == targetModel) ||
+              (GeminiClient.isDeprecatedModelId(targetModel) &&
+                  !GeminiClient.isDeprecatedModelId(best.id)))) {
+        targetModel = best.id;
+        await prefs.setGeminiModel(targetModel);
+      }
+    }
+
+    final result = await client.testConnection(
+      apiKey: trimmed,
+      model: targetModel,
+    );
 
     if (!ref.mounted) {
       return;
     }
 
+    final verifiedModel = prefs.geminiModel;
     result.when(
       success: (_) {
         state = state.copyWith(
           isTestingConnection: false,
           connectionSucceeded: true,
-          connectionMessage: 'Connected to $model successfully.',
+          connectionMessage: 'Connected to $verifiedModel successfully.',
         );
       },
       failure: (failure) {
@@ -129,10 +155,20 @@ class OnboardingController extends Notifier<OnboardingState> {
     state = state.copyWith(isSaving: true);
 
     final prefs = ref.read(preferencesServiceProvider);
-    if (!skipApiKey && state.apiKeyInput.trim().isNotEmpty) {
+    final client = ref.read(geminiClientProvider);
+    final trimmedKey = state.apiKeyInput.trim();
+    if (!skipApiKey && trimmedKey.isNotEmpty) {
       await ref
           .read(secureStorageServiceProvider)
-          .writeGeminiApiKey(state.apiKeyInput.trim());
+          .writeGeminiApiKey(trimmedKey);
+      // Silently discover the latest active Flash model without blocking onboarding.
+      unawaited(
+        _silentlySelectBestModel(
+          client: client,
+          prefs: prefs,
+          apiKey: trimmedKey,
+        ),
+      );
     }
     await prefs.setCurrentLektionNumber(state.currentLektionNumber);
     await prefs.setDailyGoalMinutes(state.dailyGoalMinutes);
@@ -142,6 +178,27 @@ class OnboardingController extends Notifier<OnboardingState> {
 
     if (ref.mounted) {
       state = state.copyWith(isSaving: false);
+    }
+  }
+
+  Future<void> _silentlySelectBestModel({
+    required GeminiClient client,
+    required PreferencesService prefs,
+    required String apiKey,
+  }) async {
+    try {
+      final result = await client.listAvailableModels(apiKey: apiKey);
+      final models = result.valueOrNull;
+      if (models == null || models.isEmpty) {
+        return;
+      }
+      await prefs.setDiscoveredGeminiModels(models);
+      final best = GeminiClient.pickBestDefaultFlashModel(models);
+      if (best != null) {
+        await prefs.setGeminiModel(best.id);
+      }
+    } catch (_) {
+      // Never block or crash onboarding when offline.
     }
   }
 }

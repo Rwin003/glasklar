@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/network/gemini_client.dart';
+import '../../../../core/network/gemini_models.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../book/presentation/controllers/book_controller.dart';
@@ -40,6 +42,8 @@ class SettingsState {
     required this.dailyReminderHour,
     required this.dailyReminderMinute,
     required this.weeklyExamReminderEnabled,
+    required this.availableModels,
+    this.isRefreshingModels = false,
     this.isTestingConnection = false,
     this.connectionMessage,
     this.connectionSucceeded,
@@ -54,6 +58,8 @@ class SettingsState {
   final int dailyReminderHour;
   final int dailyReminderMinute;
   final bool weeklyExamReminderEnabled;
+  final List<GeminiModelInfo> availableModels;
+  final bool isRefreshingModels;
   final bool isTestingConnection;
   final String? connectionMessage;
   final bool? connectionSucceeded;
@@ -68,6 +74,8 @@ class SettingsState {
     int? dailyReminderHour,
     int? dailyReminderMinute,
     bool? weeklyExamReminderEnabled,
+    List<GeminiModelInfo>? availableModels,
+    bool? isRefreshingModels,
     bool? isTestingConnection,
     String? connectionMessage,
     bool? connectionSucceeded,
@@ -84,6 +92,8 @@ class SettingsState {
       dailyReminderMinute: dailyReminderMinute ?? this.dailyReminderMinute,
       weeklyExamReminderEnabled:
           weeklyExamReminderEnabled ?? this.weeklyExamReminderEnabled,
+      availableModels: availableModels ?? this.availableModels,
+      isRefreshingModels: isRefreshingModels ?? this.isRefreshingModels,
       isTestingConnection: isTestingConnection ?? this.isTestingConnection,
       connectionMessage: clearConnectionStatus
           ? null
@@ -97,11 +107,17 @@ class SettingsState {
 
 /// Manages secure Gemini credentials, goals, reminders, and TTS settings.
 class SettingsController extends AsyncNotifier<SettingsState> {
+  static List<GeminiModelInfo> _fallbackModels() => AppConstants
+      .availableGeminiModels
+      .map((id) => GeminiModelInfo(id: id, displayName: id))
+      .toList();
+
   @override
   Future<SettingsState> build() async {
     final prefs = ref.watch(preferencesServiceProvider);
     final apiKey =
         await ref.read(secureStorageServiceProvider).readGeminiApiKey() ?? '';
+    final cachedModels = prefs.discoveredGeminiModels;
     return SettingsState(
       apiKey: apiKey,
       geminiModel: prefs.geminiModel,
@@ -112,6 +128,9 @@ class SettingsController extends AsyncNotifier<SettingsState> {
       dailyReminderHour: prefs.dailyReminderHour,
       dailyReminderMinute: prefs.dailyReminderMinute,
       weeklyExamReminderEnabled: prefs.weeklyExamReminderEnabled,
+      availableModels: cachedModels.isNotEmpty
+          ? cachedModels
+          : _fallbackModels(),
     );
   }
 
@@ -142,6 +161,77 @@ class SettingsController extends AsyncNotifier<SettingsState> {
     return result.isSuccess;
   }
 
+  /// Refreshes the live list of active Gemini models and migrates deprecated defaults.
+  Future<void> refreshAvailableModels(String rawKey) async {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    final key = rawKey.trim().isNotEmpty ? rawKey.trim() : current.apiKey;
+    if (key.isEmpty) {
+      state = AsyncData<SettingsState>(
+        current.copyWith(
+          connectionSucceeded: false,
+          connectionMessage:
+              'Enter a Gemini API key first to fetch active models.',
+        ),
+      );
+      return;
+    }
+
+    state = AsyncData<SettingsState>(
+      current.copyWith(isRefreshingModels: true, clearConnectionStatus: true),
+    );
+
+    final result = await ref
+        .read(geminiClientProvider)
+        .listAvailableModels(apiKey: key);
+
+    if (!ref.mounted) {
+      return;
+    }
+
+    await result.when(
+      success: (models) async {
+        final prefs = ref.read(preferencesServiceProvider);
+        await prefs.setDiscoveredGeminiModels(models);
+
+        final resolved = _resolvePreferredModel(
+          currentModel: current.geminiModel,
+          discoveredModels: models,
+        );
+        final switched = resolved != current.geminiModel;
+        if (switched) {
+          await prefs.setGeminiModel(resolved);
+        }
+        if (!ref.mounted) {
+          return;
+        }
+        state = AsyncData<SettingsState>(
+          current.copyWith(
+            apiKey: key,
+            geminiModel: resolved,
+            availableModels: models,
+            isRefreshingModels: false,
+            connectionSucceeded: true,
+            connectionMessage: switched
+                ? 'Switched to $resolved (${models.length} active models found).'
+                : 'Loaded ${models.length} active models.',
+          ),
+        );
+      },
+      failure: (failure) async {
+        state = AsyncData<SettingsState>(
+          current.copyWith(
+            isRefreshingModels: false,
+            connectionSucceeded: false,
+            connectionMessage: failure.message,
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> testConnection(String rawKey) async {
     final current = state.value;
     if (current == null) {
@@ -162,27 +252,67 @@ class SettingsController extends AsyncNotifier<SettingsState> {
       current.copyWith(isTestingConnection: true, clearConnectionStatus: true),
     );
 
-    final result = await ref
-        .read(geminiClientProvider)
-        .testConnection(apiKey: trimmed, model: current.geminiModel);
+    final client = ref.read(geminiClientProvider);
+    final prefs = ref.read(preferencesServiceProvider);
+
+    final discoveryResult = await client.listAvailableModels(apiKey: trimmed);
+    if (!ref.mounted) {
+      return;
+    }
+
+    final models = discoveryResult.valueOrNull;
+    if (models == null) {
+      state = AsyncData<SettingsState>(
+        current.copyWith(
+          isTestingConnection: false,
+          connectionSucceeded: false,
+          connectionMessage: discoveryResult.failureOrNull?.message,
+        ),
+      );
+      return;
+    }
+
+    await prefs.setDiscoveredGeminiModels(models);
+    final targetModel = _resolvePreferredModel(
+      currentModel: current.geminiModel,
+      discoveredModels: models,
+    );
+    final autoSwitched = targetModel != current.geminiModel;
+    if (autoSwitched) {
+      await prefs.setGeminiModel(targetModel);
+    }
+
+    final result = await client.testConnection(
+      apiKey: trimmed,
+      model: targetModel,
+    );
 
     if (!ref.mounted) {
       return;
     }
+    final verifiedModel = prefs.geminiModel;
+    final switchedFromOriginal =
+        autoSwitched || verifiedModel != current.geminiModel;
     result.when(
       success: (_) {
         state = AsyncData<SettingsState>(
           current.copyWith(
             apiKey: trimmed,
+            geminiModel: verifiedModel,
+            availableModels: models,
             isTestingConnection: false,
             connectionSucceeded: true,
-            connectionMessage: 'Connection verified (${current.geminiModel}).',
+            connectionMessage: switchedFromOriginal
+                ? 'Switched to $verifiedModel and verified connection.'
+                : 'Connection verified ($verifiedModel).',
           ),
         );
       },
       failure: (failure) {
         state = AsyncData<SettingsState>(
           current.copyWith(
+            geminiModel: verifiedModel,
+            availableModels: models,
             isTestingConnection: false,
             connectionSucceeded: false,
             connectionMessage: failure.message,
@@ -192,17 +322,37 @@ class SettingsController extends AsyncNotifier<SettingsState> {
     );
   }
 
+  String _resolvePreferredModel({
+    required String currentModel,
+    required List<GeminiModelInfo> discoveredModels,
+  }) {
+    final normalizedCurrent = GeminiClient.normalizeModelId(currentModel);
+    final inList = discoveredModels.any((m) => m.id == normalizedCurrent);
+    final best = GeminiClient.pickBestDefaultFlashModel(discoveredModels);
+    if (!inList && best != null) {
+      return best.id;
+    }
+    if (best != null &&
+        GeminiClient.isDeprecatedModelId(normalizedCurrent) &&
+        !GeminiClient.isDeprecatedModelId(best.id) &&
+        best.id != normalizedCurrent) {
+      return best.id;
+    }
+    return normalizedCurrent;
+  }
+
   Future<void> setGeminiModel(String model) async {
     final current = state.value;
     if (current == null) {
       return;
     }
-    await ref.read(preferencesServiceProvider).setGeminiModel(model);
+    final normalized = GeminiClient.normalizeModelId(model);
+    await ref.read(preferencesServiceProvider).setGeminiModel(normalized);
     if (!ref.mounted) {
       return;
     }
     state = AsyncData<SettingsState>(
-      current.copyWith(geminiModel: model, clearConnectionStatus: true),
+      current.copyWith(geminiModel: normalized, clearConnectionStatus: true),
     );
   }
 

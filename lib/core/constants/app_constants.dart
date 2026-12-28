@@ -20,13 +20,14 @@ abstract final class AppConstants {
       'assets/dictionary/starter_a1_a2.json';
 
   /// Default Gemini model identifier used for structured JSON & audio tasks.
-  static const String defaultGeminiModel = 'gemini-2.5-flash';
+  static const String defaultGeminiModel = 'gemini-flash-latest';
 
-  /// Gemini models selectable in Settings.
+  /// Fallback Gemini models selectable in Settings before live discovery runs.
   static const List<String> availableGeminiModels = <String>[
+    'gemini-flash-latest',
+    'gemini-pro-latest',
     'gemini-2.5-flash',
     'gemini-2.5-pro',
-    'gemini-2.0-flash',
   ];
 
   /// Default daily study goal in minutes.

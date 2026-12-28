@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_constants.dart';
 import '../constants/storage_keys.dart';
+import '../network/gemini_client.dart';
+import '../network/gemini_models.dart';
 
 /// Typed wrapper around [SharedPreferences] for user settings and timer snapshots.
 class PreferencesService {
@@ -36,12 +40,44 @@ class PreferencesService {
   Future<void> setCurrentLektionNumber(int number) =>
       _prefs.setInt(StorageKeys.currentLektionNumber, number);
 
-  String get geminiModel =>
-      _prefs.getString(StorageKeys.geminiModel) ??
-      AppConstants.defaultGeminiModel;
+  String get geminiModel {
+    final stored = _prefs.getString(StorageKeys.geminiModel);
+    if (stored == null || stored.trim().isEmpty) {
+      return AppConstants.defaultGeminiModel;
+    }
+    return GeminiClient.normalizeModelId(stored);
+  }
 
-  Future<void> setGeminiModel(String model) =>
-      _prefs.setString(StorageKeys.geminiModel, model);
+  Future<void> setGeminiModel(String model) => _prefs.setString(
+    StorageKeys.geminiModel,
+    GeminiClient.normalizeModelId(model),
+  );
+
+  List<GeminiModelInfo> get discoveredGeminiModels {
+    final raw = _prefs.getString(StorageKeys.discoveredGeminiModels);
+    if (raw == null || raw.trim().isEmpty) {
+      return const <GeminiModelInfo>[];
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        return const <GeminiModelInfo>[];
+      }
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(GeminiModelInfo.fromJson)
+          .where((model) => model.id.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const <GeminiModelInfo>[];
+    }
+  }
+
+  Future<void> setDiscoveredGeminiModels(List<GeminiModelInfo> models) =>
+      _prefs.setString(
+        StorageKeys.discoveredGeminiModels,
+        jsonEncode(models.map((m) => m.toJson()).toList()),
+      );
 
   // Reminder preferences
   bool get dailyReminderEnabled =>

@@ -18,15 +18,20 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  static const String _customModelValue = '__custom__';
+
   final TextEditingController _apiKeyController = TextEditingController();
+  final TextEditingController _customModelController = TextEditingController();
   bool _initializedKeyText = false;
   bool _obscureKey = true;
+  bool _showCustomModelField = false;
 
   bool _isBusyDataAction = false;
 
   @override
   void dispose() {
     _apiKeyController.dispose();
+    _customModelController.dispose();
     super.dispose();
   }
 
@@ -198,29 +203,134 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        DropdownButtonFormField<String>(
-                          initialValue:
-                              AppConstants.availableGeminiModels.contains(
-                                settings.geminiModel,
-                              )
-                              ? settings.geminiModel
-                              : AppConstants.defaultGeminiModel,
-                          dropdownColor: AppColors.surfaceElevated,
-                          decoration: const InputDecoration(
-                            labelText: 'Default Model',
-                          ),
-                          items: AppConstants.availableGeminiModels
-                              .map(
-                                (model) => DropdownMenuItem<String>(
-                                  value: model,
-                                  child: Text(model),
+                        Builder(
+                          builder: (context) {
+                            final modelIds = settings.availableModels
+                                .map((m) => m.id)
+                                .toSet();
+                            final isCurrentInList = modelIds.contains(
+                              settings.geminiModel,
+                            );
+                            final showCustom =
+                                _showCustomModelField || !isCurrentInList;
+                            final dropdownValue = showCustom
+                                ? _customModelValue
+                                : settings.geminiModel;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: DropdownButtonFormField<String>(
+                                        key: ValueKey<String>(
+                                          '$dropdownValue:${settings.availableModels.length}',
+                                        ),
+                                        initialValue: dropdownValue,
+                                        isExpanded: true,
+                                        dropdownColor:
+                                            AppColors.surfaceElevated,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Default Model',
+                                        ),
+                                        items: <DropdownMenuItem<String>>[
+                                          ...settings.availableModels.map(
+                                            (model) => DropdownMenuItem<String>(
+                                              value: model.id,
+                                              child: Text(
+                                                model.displayName == model.id
+                                                    ? model.id
+                                                    : '${model.id} (${model.displayName})',
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                          const DropdownMenuItem<String>(
+                                            value: _customModelValue,
+                                            child: Text('Custom Model ID...'),
+                                          ),
+                                        ],
+                                        onChanged: (value) {
+                                          if (value == null) {
+                                            return;
+                                          }
+                                          if (value == _customModelValue) {
+                                            _customModelController.text =
+                                                settings.geminiModel;
+                                            setState(
+                                              () =>
+                                                  _showCustomModelField = true,
+                                            );
+                                          } else {
+                                            setState(
+                                              () =>
+                                                  _showCustomModelField = false,
+                                            );
+                                            controller.setGeminiModel(value);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    IconButton(
+                                      tooltip: 'Refresh Models',
+                                      onPressed:
+                                          settings.isRefreshingModels ||
+                                              settings.isTestingConnection
+                                          ? null
+                                          : () => controller
+                                                .refreshAvailableModels(
+                                                  _apiKeyController.text,
+                                                ),
+                                      icon: settings.isRefreshingModels
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.refresh_rounded,
+                                              color: AppColors.primaryAccent,
+                                            ),
+                                    ),
+                                  ],
                                 ),
-                              )
-                              .toList(),
-                          onChanged: (model) {
-                            if (model != null) {
-                              controller.setGeminiModel(model);
-                            }
+                                if (showCustom) ...<Widget>[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _customModelController,
+                                          autocorrect: false,
+                                          enableSuggestions: false,
+                                          decoration: InputDecoration(
+                                            labelText: 'Custom Model ID',
+                                            hintText: settings.geminiModel,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      OutlinedButton(
+                                        onPressed: () {
+                                          final text = _customModelController
+                                              .text
+                                              .trim();
+                                          if (text.isNotEmpty) {
+                                            controller.setGeminiModel(text);
+                                          }
+                                        },
+                                        child: const Text('Apply'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            );
                           },
                         ),
                         if (settings.connectionMessage != null) ...<Widget>[

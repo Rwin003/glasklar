@@ -41,9 +41,17 @@ final notificationServiceProvider = Provider<NotificationService>(
   (ref) => LocalNotificationService(),
 );
 
-/// Provides the injectable Gemini REST client.
+/// Provides the injectable Gemini REST client with automatic model-fallback persistence.
 final geminiClientProvider = Provider<GeminiClient>((ref) {
-  final client = GeminiClient();
+  final prefs = ref.watch(preferencesServiceProvider);
+  final client = GeminiClient(
+    onModelFallback: (newModel, discoveredModels) async {
+      await prefs.setGeminiModel(newModel);
+      if (discoveredModels.isNotEmpty) {
+        await prefs.setDiscoveredGeminiModels(discoveredModels);
+      }
+    },
+  );
   ref.onDispose(client.dispose);
   return client;
 });

@@ -9,6 +9,7 @@ abstract final class StorageKeys {
   static const String ttsSpeed = 'tts_speed';
   static const String currentLektionNumber = 'current_lektion_number';
   static const String geminiModel = 'gemini_model';
+  static const String discoveredGeminiModels = 'discovered_gemini_models';
   static const String dailyReminderEnabled = 'daily_reminder_enabled';
   static const String dailyReminderHour = 'daily_reminder_hour';
   static const String dailyReminderMinute = 'daily_reminder_minute';
