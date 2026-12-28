@@ -144,7 +144,7 @@ class ImportPdfLektionState {
 class ImportPdfLektionController extends Notifier<ImportPdfLektionState> {
   @override
   ImportPdfLektionState build() {
-    final bookState = ref.watch(bookControllerProvider).value;
+    final bookState = ref.read(bookControllerProvider).value;
     final activeBook = bookState?.activeBook;
     final nextNumber = _computeNextLektionNumber(
       bookState?.lektions ?? const <Lektion>[],

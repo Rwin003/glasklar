@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -18,6 +19,58 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
   const CurriculumRepositoryImpl(this._appDatabase);
 
   final AppDatabase _appDatabase;
+
+  static int _customBookCounter = 0;
+  static final Random _random = Random();
+
+  /// Generates a guaranteed-unique, ASCII-safe `book_key` for any textbook title
+  /// (including spaces, German umlauts, Persian/Unicode text, and duplicates).
+  static String generateUniqueBookKey(String title) {
+    final transliterated = title
+        .trim()
+        .toLowerCase()
+        .replaceAll('ä', 'ae')
+        .replaceAll('ö', 'oe')
+        .replaceAll('ü', 'ue')
+        .replaceAll('ß', 'ss');
+    var asciiSlug = transliterated
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (asciiSlug.isEmpty) {
+      asciiSlug = 'book';
+    } else if (asciiSlug.length > 32) {
+      asciiSlug = asciiSlug.substring(0, 32).replaceAll(RegExp(r'_+$'), '');
+      if (asciiSlug.isEmpty) {
+        asciiSlug = 'book';
+      }
+    }
+    final micros = DateTime.now().microsecondsSinceEpoch;
+    final seq = _customBookCounter++;
+    final hexSuffix = _random
+        .nextInt(0x10000)
+        .toRadixString(16)
+        .padLeft(4, '0');
+    return 'custom_${asciiSlug}_${micros}_${seq}_$hexSuffix';
+  }
+
+  /// Formats a concise SQLite error message without swallowing the root cause.
+  static String _formatDbError(String prefix, Object error) {
+    var detail = error.toString().trim();
+    if (detail.startsWith('DatabaseException(')) {
+      detail = detail.substring('DatabaseException('.length);
+      final sqlIdx = detail.indexOf(') sql ');
+      if (sqlIdx >= 0) {
+        detail = detail.substring(0, sqlIdx);
+      } else if (detail.endsWith(')')) {
+        detail = detail.substring(0, detail.length - 1);
+      }
+    }
+    detail = detail.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (detail.length > 180) {
+      detail = '${detail.substring(0, 177)}...';
+    }
+    return detail.isEmpty ? '$prefix.' : '$prefix: $detail';
+  }
 
   @override
   Future<Result<List<Book>>> getBooks() async {
@@ -56,7 +109,10 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
       return Success<List<Book>>(books);
     } catch (e) {
       return Err<List<Book>>(
-        DatabaseFailure(message: 'Failed to load textbooks.', cause: e),
+        DatabaseFailure(
+          message: _formatDbError('Failed to load textbooks', e),
+          cause: e,
+        ),
       );
     }
   }
@@ -100,7 +156,10 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
       return Success<int>(firstLektion);
     } catch (e) {
       return Err<int>(
-        DatabaseFailure(message: 'Failed to switch active textbook.', cause: e),
+        DatabaseFailure(
+          message: _formatDbError('Failed to switch active textbook', e),
+          cause: e,
+        ),
       );
     }
   }
@@ -396,7 +455,7 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
     } catch (e) {
       return Err<PdfLektionSaveSummary>(
         DatabaseFailure(
-          message: 'Failed to save extracted PDF Lektion.',
+          message: _formatDbError('Failed to save extracted PDF Lektion', e),
           cause: e,
         ),
       );
@@ -507,32 +566,51 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
     }
     try {
       final db = await _appDatabase.database;
-      final slug =
-          'custom_${DateTime.now().millisecondsSinceEpoch}_${trimmedTitle.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
-      final maxOrder =
-          Sqflite.firstIntValue(
-            await db.rawQuery(
-              'SELECT COALESCE(MAX(sort_order), 0) FROM ${DatabaseSchema.booksTable}',
-            ),
-          ) ??
-          0;
-      final bookId = await db.insert(
-        DatabaseSchema.booksTable,
-        <String, Object?>{
-          'book_key': slug,
+      final bookId = await db.transaction<int>((txn) async {
+        final orderRows = await txn.rawQuery(
+          'SELECT COALESCE(MAX(sort_order), 0) AS max_order '
+          'FROM ${DatabaseSchema.booksTable}',
+        );
+        final maxOrder = orderRows.isEmpty
+            ? 0
+            : (orderRows.first['max_order'] as num?)?.toInt() ?? 0;
+
+        var bookKey = generateUniqueBookKey(trimmedTitle);
+        for (var attempt = 0; attempt < 5; attempt++) {
+          final existing = await txn.query(
+            DatabaseSchema.booksTable,
+            columns: const <String>['id'],
+            where: 'book_key = ?',
+            whereArgs: <Object?>[bookKey],
+            limit: 1,
+          );
+          if (existing.isEmpty) {
+            break;
+          }
+          bookKey = generateUniqueBookKey(trimmedTitle);
+        }
+
+        if (setActive) {
+          await txn.update(DatabaseSchema.booksTable, <String, Object?>{
+            'is_active': 0,
+          });
+        }
+
+        return txn.insert(DatabaseSchema.booksTable, <String, Object?>{
+          'book_key': bookKey,
           'title': trimmedTitle,
           'level': trimmedLevel,
           'sort_order': maxOrder + 1,
-          'is_active': 0,
-        },
-      );
-      if (setActive) {
-        await setActiveBook(bookId);
-      }
+          'is_active': setActive ? 1 : 0,
+        });
+      });
       return Success<int>(bookId);
     } catch (e) {
       return Err<int>(
-        DatabaseFailure(message: 'Failed to create custom textbook.', cause: e),
+        DatabaseFailure(
+          message: _formatDbError('Failed to create custom textbook', e),
+          cause: e,
+        ),
       );
     }
   }
@@ -570,7 +648,7 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
     } catch (e) {
       return Err<int>(
         DatabaseFailure(
-          message: 'Could not add Lektion $number (check if number exists).',
+          message: _formatDbError('Could not add Lektion $number', e),
           cause: e,
         ),
       );

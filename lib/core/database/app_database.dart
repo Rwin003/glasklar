@@ -26,33 +26,52 @@ class AppDatabase {
   final StarterDictionaryLoader _starterDictionaryLoader;
 
   Database? _database;
+  Future<Database>? _openingFuture;
   bool _seededBundledData = false;
 
   /// Lazily opens, migrates, and idempotently seeds the SQLite [Database].
-  Future<Database> get database async {
+  ///
+  /// Guards concurrent callers behind a single in-flight [_openingFuture] so
+  /// startup providers never race `openDatabase` or initial asset seeding.
+  Future<Database> get database {
     final existing = _database;
     if (existing != null && existing.isOpen) {
-      return existing;
+      return Future<Database>.value(existing);
     }
 
-    final path = _pathOverride ?? await _resolveDatabasePath();
-    final opened = await _databaseFactory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(
-        version: AppConstants.databaseVersion,
-        onConfigure: _onConfigure,
-        onCreate: _onCreate,
-        onUpgrade: _onUpgrade,
-      ),
-    );
-    _database = opened;
-
-    if (!_seededBundledData) {
-      await _seedBundledDataSafely(opened);
-      _seededBundledData = true;
+    final inFlight = _openingFuture;
+    if (inFlight != null) {
+      return inFlight;
     }
 
-    return opened;
+    final opening = _openAndSeed();
+    _openingFuture = opening;
+    return opening;
+  }
+
+  Future<Database> _openAndSeed() async {
+    try {
+      final path = _pathOverride ?? await _resolveDatabasePath();
+      final opened = await _databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: AppConstants.databaseVersion,
+          onConfigure: _onConfigure,
+          onCreate: _onCreate,
+          onUpgrade: _onUpgrade,
+        ),
+      );
+      _database = opened;
+
+      if (!_seededBundledData) {
+        await _seedBundledDataSafely(opened);
+        _seededBundledData = true;
+      }
+
+      return opened;
+    } finally {
+      _openingFuture = null;
+    }
   }
 
   Future<String> _resolveDatabasePath() async {
@@ -65,31 +84,32 @@ class AppDatabase {
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    await db.transaction((txn) async {
-      for (final statement in DatabaseSchema.createStatements) {
-        await txn.execute(statement);
-      }
-    });
+    // sqflite already runs onCreate inside an exclusive transaction.
+    for (final statement in DatabaseSchema.createStatements) {
+      await db.execute(statement);
+    }
   }
 
   /// Applies incremental schema migrations between [oldVersion] and [newVersion].
+  ///
+  /// sqflite already executes `onUpgrade` inside an exclusive transaction, so
+  /// statements run directly on [db] without nested transaction wrappers.
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    await db.transaction((txn) async {
-      for (var version = oldVersion + 1; version <= newVersion; version++) {
-        switch (version) {
-          case 2:
-            for (final statement in DatabaseSchema.migrateV1ToV2Statements) {
-              await txn.execute(statement);
-            }
-          case 3:
-            for (final statement in DatabaseSchema.migrateV2ToV3Statements) {
-              await txn.execute(statement);
-            }
-          default:
-            break;
-        }
+    for (var version = oldVersion + 1; version <= newVersion; version++) {
+      switch (version) {
+        case 2:
+          await DatabaseSchema.ensureBooksTableSchema(db);
+        case 3:
+          for (final statement in DatabaseSchema.migrateV2ToV3Statements) {
+            await db.execute(statement);
+          }
+        case 4:
+          // Self-healing pass for any upgraded device missing books columns/index.
+          await DatabaseSchema.ensureBooksTableSchema(db);
+        default:
+          break;
       }
-    });
+    }
   }
 
   Future<void> _seedBundledDataSafely(Database db) async {
@@ -116,6 +136,7 @@ class AppDatabase {
   Future<void> close() async {
     final current = _database;
     _database = null;
+    _openingFuture = null;
     _seededBundledData = false;
     if (current != null && current.isOpen) {
       await current.close();

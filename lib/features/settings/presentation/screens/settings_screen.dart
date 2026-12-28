@@ -415,29 +415,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const Divider(height: AppSpacing.xl),
                         lektionsAsync.when(
-                          data: (lektions) => DropdownButtonFormField<int>(
-                            initialValue: settings.currentLektionNumber,
-                            dropdownColor: AppColors.surfaceElevated,
-                            decoration: const InputDecoration(
-                              labelText: 'Current Lektion (Menschen A2.1)',
-                            ),
-                            items: lektions
-                                .map(
-                                  (lektion) => DropdownMenuItem<int>(
-                                    value: lektion.number,
-                                    child: Text(
-                                      'L${lektion.number} · ${lektion.title}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
+                          data: (lektions) {
+                            if (lektions.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final selectedValue =
+                                lektions.any(
+                                  (l) =>
+                                      l.number == settings.currentLektionNumber,
                                 )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                controller.setCurrentLektion(value);
-                              }
-                            },
-                          ),
+                                ? settings.currentLektionNumber
+                                : lektions.first.number;
+                            return DropdownButtonFormField<int>(
+                              key: ValueKey<String>(
+                                '$selectedValue:${lektions.length}:${lektions.first.id}',
+                              ),
+                              initialValue: selectedValue,
+                              dropdownColor: AppColors.surfaceElevated,
+                              decoration: const InputDecoration(
+                                labelText: 'Current Lektion',
+                              ),
+                              items: lektions
+                                  .map(
+                                    (lektion) => DropdownMenuItem<int>(
+                                      value: lektion.number,
+                                      child: Text(
+                                        'L${lektion.number} · ${lektion.title}',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  controller.setCurrentLektion(value);
+                                }
+                              },
+                            );
+                          },
                           loading: () => const SizedBox.shrink(),
                           error: (_, _) => const SizedBox.shrink(),
                         ),

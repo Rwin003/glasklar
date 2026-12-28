@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart';
+
 /// Normalized SQLite table names, column constants, and DDL statements.
 abstract final class DatabaseSchema {
   // Table names
@@ -11,7 +13,7 @@ abstract final class DatabaseSchema {
   static const String weeklyExamsTable = 'weekly_exams';
   static const String weaknessesTable = 'weaknesses';
 
-  /// DDL for all normalized tables, FTS5 virtual table, and triggers (v3).
+  /// DDL for all normalized tables, FTS5 virtual table, and triggers (v4).
   static const List<String> createStatements = <String>[
     '''
     CREATE TABLE $booksTable (
@@ -198,6 +200,79 @@ abstract final class DatabaseSchema {
     END
     ''',
   ];
+
+  /// Idempotently ensures the `books` table, its unique `book_key` index, and
+  /// `book_vocab` match the v4 schema without wiping existing user rows.
+  static Future<void> ensureBooksTableSchema(DatabaseExecutor db) async {
+    final columnRows = await db.rawQuery('PRAGMA table_info($booksTable)');
+    final columns = columnRows
+        .map((row) => (row['name'] as String? ?? '').toLowerCase())
+        .toSet();
+
+    if (!columns.contains('book_key')) {
+      await db.execute('ALTER TABLE $booksTable ADD COLUMN book_key TEXT');
+    }
+    if (!columns.contains('sort_order')) {
+      await db.execute(
+        'ALTER TABLE $booksTable ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (!columns.contains('is_active')) {
+      await db.execute(
+        'ALTER TABLE $booksTable ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_books_book_key ON $booksTable (book_key)',
+    );
+
+    // Backfill legacy/blank book keys safely so lookups remain consistent.
+    await db.execute('''
+      UPDATE $booksTable
+      SET book_key = 'menschen_a2_1',
+          sort_order = CASE WHEN sort_order = 0 THEN 1 ELSE sort_order END
+      WHERE (book_key IS NULL OR TRIM(book_key) = '')
+        AND title = 'Menschen A2.1'
+        AND NOT EXISTS (
+          SELECT 1 FROM $booksTable WHERE book_key = 'menschen_a2_1'
+        )
+    ''');
+    await db.execute('''
+      UPDATE $booksTable
+      SET book_key = 'menschen_a2_2',
+          sort_order = CASE WHEN sort_order = 0 THEN 2 ELSE sort_order END
+      WHERE (book_key IS NULL OR TRIM(book_key) = '')
+        AND title = 'Menschen A2.2'
+        AND NOT EXISTS (
+          SELECT 1 FROM $booksTable WHERE book_key = 'menschen_a2_2'
+        )
+    ''');
+    await db.execute('''
+      UPDATE $booksTable
+      SET book_key = 'book_' || id
+      WHERE book_key IS NULL OR TRIM(book_key) = ''
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $bookVocabTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lektion_id INTEGER NOT NULL,
+        word TEXT NOT NULL,
+        article TEXT,
+        plural TEXT,
+        verb_forms TEXT,
+        persian_meaning TEXT NOT NULL,
+        example_de TEXT,
+        example_fa TEXT,
+        FOREIGN KEY(lektion_id) REFERENCES $lektionsTable(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_book_vocab_lektion_word
+      ON $bookVocabTable (lektion_id, LOWER(word), COALESCE(article, ''))
+    ''');
+  }
 
   /// Incremental migration statements from schema version 1 to version 2.
   static const List<String> migrateV1ToV2Statements = <String>[

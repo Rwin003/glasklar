@@ -377,15 +377,23 @@ class _BookScreenState extends ConsumerState<BookScreen> {
     );
 
     if (created ?? false) {
+      final trimmedTitle = titleController.text.trim();
       final result = await ref
           .read(bookControllerProvider.notifier)
-          .createCustomBook(
-            title: titleController.text,
-            cefrLevel: selectedLevel,
-          );
-      if (context.mounted && !result.isSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.failureOrNull?.message ?? 'Error')),
+          .createCustomBook(title: trimmedTitle, cefrLevel: selectedLevel);
+      if (context.mounted) {
+        result.when(
+          success: (_) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Created "$trimmedTitle" ($selectedLevel).'),
+              ),
+            );
+          },
+          failure: (failure) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(failure.message)));
+          },
         );
       }
     }
