@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/providers/core_providers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/bidi_text.dart';
@@ -13,6 +14,7 @@ import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/pinned_glass_header.dart';
 import '../../domain/entities/book_entities.dart';
 import '../controllers/book_controller.dart';
+import 'import_pdf_lektion_screen.dart';
 import 'lektion_detail_screen.dart';
 
 /// Tab 2 — Extensible Multi-Book Curriculum browser (`Menschen A2.1`, `A2.2`, etc.).
@@ -171,6 +173,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
     WidgetRef ref,
     Book? activeBook,
   ) async {
+    final hasApiKey = ref.read(hasApiKeyProvider).value ?? false;
     await showGlassBottomSheet<void>(
       context: context,
       builder: (sheetContext) => Padding(
@@ -190,6 +193,35 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: AppSpacing.md),
+            TranslucentListCard(
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ImportPdfLektionScreen(),
+                  ),
+                );
+              },
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.picture_as_pdf_outlined,
+                  color: AppColors.primaryAccent,
+                ),
+                title: const Text('Import Lektion from PDF (AI)'),
+                subtitle: Text(
+                  hasApiKey
+                      ? 'Extract one Lektion from a textbook PDF with preview & filtering.'
+                      : 'Requires a Gemini API key in Settings and internet access.',
+                  style: TextStyle(
+                    color: hasApiKey
+                        ? AppColors.textSecondary
+                        : AppColors.warning,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             TranslucentListCard(
               onTap: () async {
                 Navigator.of(sheetContext).pop();

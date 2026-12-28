@@ -6,8 +6,10 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/database_schema.dart';
 import '../../../core/error/failure.dart';
 import '../../../core/error/result.dart';
+import '../../../core/utils/date_utils.dart';
 import '../domain/entities/book_entities.dart';
 import '../domain/entities/curriculum_book_pack.dart';
+import '../domain/entities/pdf_lektion_import.dart';
 import '../domain/repositories/curriculum_repository.dart';
 import 'curriculum_seeder.dart';
 
@@ -166,6 +168,247 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
         DatabaseFailure(message: 'Failed to load Lektion details.', cause: e),
       );
     }
+  }
+
+  @override
+  Future<Result<Lektion?>> findLektionByNumber({
+    required int bookId,
+    required int number,
+  }) async {
+    try {
+      final db = await _appDatabase.database;
+      final rows = await db.rawQuery(
+        '''
+        SELECT
+          l.id,
+          l.book_id,
+          l.number,
+          l.title,
+          l.grammar_topics_json,
+          l.roleplay_scenario,
+          l.is_completed,
+          COUNT(v.id) AS vocab_count
+        FROM ${DatabaseSchema.lektionsTable} l
+        LEFT JOIN ${DatabaseSchema.bookVocabTable} v ON v.lektion_id = l.id
+        WHERE l.book_id = ? AND l.number = ?
+        GROUP BY l.id
+        LIMIT 1
+        ''',
+        <Object?>[bookId, number],
+      );
+      if (rows.isEmpty) {
+        return const Success<Lektion?>(null);
+      }
+      return Success<Lektion?>(_mapLektion(rows.first));
+    } catch (e) {
+      return Err<Lektion?>(
+        DatabaseFailure(
+          message: 'Failed to check existing Lektion number.',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<PdfLektionSaveSummary>> saveExtractedLektion({
+    required int bookId,
+    required LektionPackEntry lektion,
+    required LektionConflictStrategy conflictStrategy,
+    required bool addToLeitner,
+    required DateTime today,
+  }) async {
+    if (lektion.number <= 0 || lektion.title.trim().isEmpty) {
+      return const Err<PdfLektionSaveSummary>(
+        ValidationFailure(
+          message: 'Lektion number must be positive and title cannot be empty.',
+        ),
+      );
+    }
+
+    try {
+      final db = await _appDatabase.database;
+      final todayIso = AppDateUtils.formatIsoDate(today);
+      final nowUtc = today.toUtc().toIso8601String();
+
+      final summary = await db.transaction<PdfLektionSaveSummary>((txn) async {
+        final existingRows = await txn.query(
+          DatabaseSchema.lektionsTable,
+          where: 'book_id = ? AND number = ?',
+          whereArgs: <Object?>[bookId, lektion.number],
+          limit: 1,
+        );
+
+        final int lektionId;
+        if (existingRows.isNotEmpty) {
+          final row = existingRows.first;
+          lektionId = row['id'] as int;
+
+          if (conflictStrategy == LektionConflictStrategy.overwrite) {
+            await txn.update(
+              DatabaseSchema.lektionsTable,
+              <String, Object?>{
+                'title': lektion.title.trim(),
+                'grammar_topics_json': jsonEncode(lektion.grammarTopics),
+                'roleplay_scenario': lektion.roleplayScenario.trim(),
+              },
+              where: 'id = ?',
+              whereArgs: <Object?>[lektionId],
+            );
+            await txn.delete(
+              DatabaseSchema.bookVocabTable,
+              where: 'lektion_id = ?',
+              whereArgs: <Object?>[lektionId],
+            );
+          } else {
+            // Merge strategy: deduplicate grammar topics, keep non-empty roleplay.
+            final existingGrammar = _decodeGrammarTopics(
+              row['grammar_topics_json'] as String?,
+            );
+            final mergedGrammar = <String>{
+              ...existingGrammar,
+              ...lektion.grammarTopics,
+            }.toList();
+            final existingRoleplay = (row['roleplay_scenario'] as String? ?? '')
+                .trim();
+            final nextRoleplay = lektion.roleplayScenario.trim().isNotEmpty
+                ? lektion.roleplayScenario.trim()
+                : existingRoleplay;
+
+            await txn.update(
+              DatabaseSchema.lektionsTable,
+              <String, Object?>{
+                'title': lektion.title.trim(),
+                'grammar_topics_json': jsonEncode(mergedGrammar),
+                'roleplay_scenario': nextRoleplay,
+              },
+              where: 'id = ?',
+              whereArgs: <Object?>[lektionId],
+            );
+          }
+        } else {
+          lektionId = await txn.insert(
+            DatabaseSchema.lektionsTable,
+            <String, Object?>{
+              'book_id': bookId,
+              'number': lektion.number,
+              'title': lektion.title.trim(),
+              'grammar_topics_json': jsonEncode(lektion.grammarTopics),
+              'roleplay_scenario': lektion.roleplayScenario.trim(),
+              'is_completed': 0,
+            },
+          );
+        }
+
+        var savedVocab = 0;
+        var dictAdded = 0;
+        var leitnerAdded = 0;
+        var leitnerSkipped = 0;
+
+        for (final vocab in lektion.vocabulary) {
+          final cleanedWord = vocab.word.trim();
+          final cleanedMeaning = vocab.persianMeaning.trim();
+          if (cleanedWord.isEmpty || cleanedMeaning.isEmpty) {
+            continue;
+          }
+          final article = _cleanNullable(vocab.article);
+          final plural = _cleanNullable(vocab.plural);
+          final verbForms = _cleanNullable(vocab.verbForms);
+          final exampleDe = _cleanNullable(vocab.exampleDe);
+          final exampleFa = _cleanNullable(vocab.exampleFa);
+
+          final vocabRowId = await txn.insert(
+            DatabaseSchema.bookVocabTable,
+            <String, Object?>{
+              'lektion_id': lektionId,
+              'word': cleanedWord,
+              'article': article,
+              'plural': plural,
+              'verb_forms': verbForms,
+              'persian_meaning': cleanedMeaning,
+              'example_de': exampleDe,
+              'example_fa': exampleFa,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          if (vocabRowId > 0) {
+            savedVocab++;
+          }
+
+          // Insert into normalized dictionary_entries (triggers keep FTS5 in sync).
+          final dictRowId = await txn.insert(
+            DatabaseSchema.dictionaryEntriesTable,
+            <String, Object?>{
+              'word': cleanedWord,
+              'article': article,
+              'plural': plural,
+              'verb_forms': verbForms,
+              'persian_meaning': cleanedMeaning,
+              'example_de': exampleDe,
+              'example_fa': exampleFa,
+              'source': 'imported',
+              'updated_at': nowUtc,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          if (dictRowId > 0) {
+            dictAdded++;
+          }
+
+          if (addToLeitner) {
+            final leitnerId = await txn.insert(
+              DatabaseSchema.leitnerCardsTable,
+              <String, Object?>{
+                'word': cleanedWord,
+                'article': article,
+                'plural': plural,
+                'verb_forms': verbForms,
+                'persian_meaning': cleanedMeaning,
+                'example_de': exampleDe,
+                'example_fa': exampleFa,
+                'lektion_id': lektionId,
+                'box': 1,
+                'next_review_date': todayIso,
+                'created_at': nowUtc,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+            if (leitnerId > 0) {
+              leitnerAdded++;
+            } else {
+              leitnerSkipped++;
+            }
+          }
+        }
+
+        return PdfLektionSaveSummary(
+          bookId: bookId,
+          lektionId: lektionId,
+          lektionNumber: lektion.number,
+          savedVocabCount: savedVocab,
+          dictionaryAddedCount: dictAdded,
+          leitnerAddedCount: leitnerAdded,
+          leitnerSkippedCount: leitnerSkipped,
+        );
+      });
+
+      return Success<PdfLektionSaveSummary>(summary);
+    } catch (e) {
+      return Err<PdfLektionSaveSummary>(
+        DatabaseFailure(
+          message: 'Failed to save extracted PDF Lektion.',
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  static String? _cleanNullable(String? value) {
+    if (value == null) {
+      return null;
+    }
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   @override

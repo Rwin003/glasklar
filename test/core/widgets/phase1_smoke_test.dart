@@ -14,6 +14,7 @@ import 'package:deutschflow/core/widgets/glass_card.dart';
 import 'package:deutschflow/core/widgets/pinned_glass_header.dart';
 import 'package:deutschflow/features/book/domain/entities/book_entities.dart';
 import 'package:deutschflow/features/book/domain/entities/curriculum_book_pack.dart';
+import 'package:deutschflow/features/book/domain/entities/pdf_lektion_import.dart';
 import 'package:deutschflow/features/book/domain/repositories/curriculum_repository.dart';
 import 'package:deutschflow/features/book/presentation/controllers/book_controller.dart';
 import 'package:deutschflow/features/practice/domain/entities/roleplay_models.dart';
@@ -166,6 +167,31 @@ class _FakeCurriculumRepository implements CurriculumRepository {
   @override
   Future<Result<Lektion?>> getLektionById(int lektionId) async =>
       const Success<Lektion?>(null);
+
+  @override
+  Future<Result<Lektion?>> findLektionByNumber({
+    required int bookId,
+    required int number,
+  }) async => const Success<Lektion?>(null);
+
+  @override
+  Future<Result<PdfLektionSaveSummary>> saveExtractedLektion({
+    required int bookId,
+    required LektionPackEntry lektion,
+    required LektionConflictStrategy conflictStrategy,
+    required bool addToLeitner,
+    required DateTime today,
+  }) async => Success<PdfLektionSaveSummary>(
+    PdfLektionSaveSummary(
+      bookId: bookId,
+      lektionId: 1,
+      lektionNumber: lektion.number,
+      savedVocabCount: lektion.vocabulary.length,
+      dictionaryAddedCount: lektion.vocabulary.length,
+      leitnerAddedCount: addToLeitner ? lektion.vocabulary.length : 0,
+      leitnerSkippedCount: 0,
+    ),
+  );
 
   @override
   Future<Result<List<Lektion>>> getLektionsForBook(int bookId) async =>

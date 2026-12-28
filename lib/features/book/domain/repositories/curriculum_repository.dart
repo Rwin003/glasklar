@@ -1,6 +1,7 @@
 import '../../../../core/error/result.dart';
 import '../entities/book_entities.dart';
 import '../entities/curriculum_book_pack.dart';
+import '../entities/pdf_lektion_import.dart';
 
 /// Repository contract for multi-book curriculum data and custom book imports.
 abstract interface class CurriculumRepository {
@@ -15,6 +16,22 @@ abstract interface class CurriculumRepository {
 
   /// Returns a single Lektion by [lektionId].
   Future<Result<Lektion?>> getLektionById(int lektionId);
+
+  /// Finds a Lektion inside [bookId] matching chapter [number], if present.
+  Future<Result<Lektion?>> findLektionByNumber({
+    required int bookId,
+    required int number,
+  });
+
+  /// Saves an AI-extracted Lektion into `lektions`, `book_vocab`,
+  /// `dictionary_entries` (`source = 'imported'`), and optionally Leitner Box 1.
+  Future<Result<PdfLektionSaveSummary>> saveExtractedLektion({
+    required int bookId,
+    required LektionPackEntry lektion,
+    required LektionConflictStrategy conflictStrategy,
+    required bool addToLeitner,
+    required DateTime today,
+  });
 
   /// Toggles the `is_completed` flag for [lektionId].
   Future<Result<void>> setLektionCompleted({

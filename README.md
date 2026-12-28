@@ -14,7 +14,7 @@ Glasklar combines a calm **Cosmic Purple + iOS Glassmorphism** interface, strict
 ## Key Features
 
 - **Today Focus Hub:** Background-safe **Stopwatch & Pomodoro** timer persisted via UTC timestamps, single-row category selector (`Book`, `Vocab`, `More ›` frosted-glass popover for `Speaking` & `Exam`), Daily Goal ring, live study streak, due Leitner review count, and Quick Resume card.
-- **Extensible Multi-Book Curriculum (`Book`):** Pre-seeded from bundled JSON packs (**Menschen A2.1** Lektions 1–12 and **Menschen A2.2** Lektions 13–24). Add custom books/Lektions or import `.json` book packs at runtime with strict schema validation. Duplicate-safe 1-tap **Import Lektion Vocab to Leitner Box 1**.
+- **Extensible Multi-Book Curriculum (`Book`):** Pre-seeded from bundled JSON packs (**Menschen A2.1** Lektions 1–12 and **Menschen A2.2** Lektions 13–24). Add custom books/Lektions, import `.json` book packs at runtime, or use the **Lesson-by-Lesson AI PDF Lektion Importer** (inline base64 up to 15 MB, Gemini Files API up to 50 MB with automatic remote cleanup, editable preview & checkbox filtering, FTS5 indexing, and optional Leitner Box 1 import). Duplicate-safe 1-tap **Import Lektion Vocab to Leitner Box 1**.
 - **Hybrid Offline Dictionary + 5-Box Leitner SRS (`Vocab`):**
   - Instant debounced **SQLite FTS5** prefix search (<10ms) with **340+ starter A1/A2 words**, external-content triggers, and umlaut/Persian Unicode support.
   - External `.db`/`.sqlite` dictionary importer for loading large Wiktionary/FreeDict packs in Settings.
@@ -24,7 +24,7 @@ Glasklar combines a calm **Cosmic Purple + iOS Glassmorphism** interface, strict
   - **Voice Roleplay:** Curriculum-injected multi-turn chat supporting native voice recording (`record` → base64 `inlineData` to Gemini Flash) and text fallback, TTS playback, collapsible Persian Instant Feedback, 1-tap Leitner word saves, and automatic weakness logging.
   - **Weekly Exam (Mini-Goethe):** Dynamic 4-step exam (**Lesen → Hören → Schreiben → Sprechen**) prioritizing logged weaknesses. Hören uses `flutter_tts` with replay count & speed toggle (script hidden until summary); Schreiben & Sprechen are graded via structured JSON with Persian feedback and 1-tap missed-vocab import.
 - **Analytics & Weakness Tracker:** `fl_chart` 4-skill **Radar Chart**, exam trend **Line Chart**, 7-day stacked **Study Time Bar Chart**, and ranked recurring mistakes with RTL Persian tips and swipe-to-resolve.
-- **Privacy & Offline-First Controls (`Settings`):** Gemini API key stored strictly in `flutter_secure_storage` (never hardcoded, never exported). Full non-secret **JSON Backup & Restore**, configurable TTS speed (`0.7x–1.0x`), model selector, and optional local reminders.
+- **Privacy & Offline-First Controls (`Settings`):** Gemini API key stored strictly in `flutter_secure_storage` (never hardcoded, never exported). **Live Gemini Model Discovery** fetches active `generateContent` models via `/v1beta/models`, defaults to `gemini-flash-latest`, transparently recovers from HTTP `404`/deprecated-model mismatches with a single retry, and supports custom model IDs. Includes non-secret **JSON Backup & Restore**, configurable TTS speed (`0.7x–1.0x`), and optional local reminders.
 
 ---
 
@@ -80,7 +80,7 @@ lib/
 | State Management | Riverpod 3 (`flutter_riverpod`) |
 | Local Database | `sqflite` with **SQLite FTS5** external-content virtual table & triggers |
 | Security & Prefs | `flutter_secure_storage`, `shared_preferences` |
-| AI Engine | Google Gemini REST API (`gemini-2.5-flash` default, structured JSON + native audio) |
+| AI Engine | Google Gemini REST API (`gemini-flash-latest` default, live `/v1beta/models` discovery, `404` auto-fallback, structured JSON, native audio & PDF Files API) |
 | Audio & Speech | `flutter_tts` (offline German), `record` (AAC-LC `.m4a` voice capture) |
 | Charts & Alerts | `fl_chart`, `flutter_local_notifications`, `timezone` |
 | Typography | `google_fonts` (`Inter` LTR + `Vazirmatn` RTL) |
