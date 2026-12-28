@@ -17,7 +17,8 @@ typedef GeminiModelFallbackCallback = Future<void> Function(
 );
 
 /// Injectable HTTP client for Google Gemini REST API structured JSON responses,
-/// live model discovery, transparent `404` fallback, and resumable Files API upload.
+/// live model discovery, transparent `404` fallback, transient `503` overload
+/// fallback, and resumable Files API upload.
 ///
 /// Always authenticates via the `x-goog-api-key` HTTP header so API keys never
 /// appear in URLs, and enforces `responseMimeType: "application/json"`.
@@ -26,6 +27,8 @@ class GeminiClient {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 45),
     this.onModelFallback,
+    this.cachedModelsProvider,
+    this.overloadRetryDelay = const Duration(milliseconds: 500),
     this.filePollInterval = const Duration(seconds: 2),
   }) : _httpClient = httpClient ?? http.Client();
 
@@ -57,8 +60,17 @@ class GeminiClient {
   /// Optional callback fired when automatic recovery switches to a new active model.
   final GeminiModelFallbackCallback? onModelFallback;
 
+  /// Optional provider returning cached discovered models (e.g., from preferences).
+  final List<GeminiModelInfo> Function()? cachedModelsProvider;
+
+  /// Delay inserted between fallback attempts after a transient HTTP `503` overload.
+  final Duration overloadRetryDelay;
+
   /// Delay between status polls while an uploaded file transitions from `PROCESSING`.
   final Duration filePollInterval;
+
+  List<GeminiModelInfo>? _cachedAvailableModels;
+  String? _cachedModelsApiKey;
 
   /// Normalizes a Gemini model identifier so URLs never contain `models/models/...`.
   static String normalizeModelId(String rawModel) {
@@ -200,7 +212,44 @@ class GeminiClient {
       );
     }
 
-    return Success<List<GeminiModelInfo>>(rankModelsForFallback(filtered));
+    final ranked = rankModelsForFallback(filtered);
+    _cachedAvailableModels = ranked;
+    _cachedModelsApiKey = trimmedKey;
+    return Success<List<GeminiModelInfo>>(ranked);
+  }
+
+  /// Selects up to [maxCandidates] alternate non-specialized models for transient `503` fallback.
+  ///
+  /// Excludes [excludedModel] and preserves [rankModelsForFallback] priority so
+  /// active Flash / Flash-Lite / `gemini-flash-latest` models are tried first.
+  static List<GeminiModelInfo> pickOverloadFallbackModels({
+    required List<GeminiModelInfo> models,
+    required String excludedModel,
+    int maxCandidates = 2,
+  }) {
+    final normalizedExcluded = normalizeModelId(excludedModel).toLowerCase();
+    final seen = <String>{normalizedExcluded};
+    final candidates = <GeminiModelInfo>[];
+    for (final model in rankModelsForFallback(models)) {
+      final id = normalizeModelId(model.id);
+      final lowerId = id.toLowerCase();
+      if (_isSpecializedModelId(lowerId) || !seen.add(lowerId)) {
+        continue;
+      }
+      candidates.add(GeminiModelInfo(id: id, displayName: model.displayName));
+      if (candidates.length >= maxCandidates) {
+        break;
+      }
+    }
+    return candidates;
+  }
+
+  static bool _isSpecializedModelId(String lowerId) {
+    return lowerId.contains('image') ||
+        lowerId.contains('live') ||
+        lowerId.contains('audio') ||
+        lowerId.contains('computer-use') ||
+        lowerId.contains('robotics');
   }
 
   /// Selects the newest active Flash model from [models], falling back cleanly.
@@ -325,7 +374,10 @@ class GeminiClient {
   /// Sends a multimodal prompt expecting a structured JSON object.
   ///
   /// Transparently discovers active models and retries once if [model] fails
-  /// with HTTP `404` or a model-not-found / unsupported-model response.
+  /// with HTTP `404` or a model-not-found / unsupported-model response (updating
+  /// the saved preference via [onModelFallback]). On transient HTTP `503` /
+  /// high-demand overloads, falls back to up to 2 alternate active models for
+  /// this request only without overwriting the user's saved model preference.
   Future<Result<Map<String, dynamic>>> generateStructuredJson({
     required String? apiKey,
     required String model,
@@ -336,6 +388,8 @@ class GeminiClient {
     double temperature = 0.4,
     Duration? timeoutOverride,
     bool allowModelFallback = true,
+    bool allowOverloadFallback = true,
+    void Function(String usedModel)? onModelUsed,
   }) async {
     final trimmedKey = apiKey?.trim();
     if (trimmedKey == null || trimmedKey.isEmpty) {
@@ -426,6 +480,8 @@ class GeminiClient {
               temperature: temperature,
               timeoutOverride: timeoutOverride,
               allowModelFallback: false,
+              allowOverloadFallback: allowOverloadFallback,
+              onModelUsed: onModelUsed,
             );
             if (retryResult.isSuccess) {
               return retryResult;
@@ -448,6 +504,52 @@ class GeminiClient {
         );
       }
 
+      if (allowOverloadFallback &&
+          _isOverloadError(response.statusCode, decodedBody, apiMessage)) {
+        final fallbackCandidates = await _resolveOverloadCandidates(
+          apiKey: trimmedKey,
+          excludedModel: normalizedModel,
+        );
+        for (final candidate in fallbackCandidates) {
+          if (overloadRetryDelay > Duration.zero) {
+            await Future<void>.delayed(overloadRetryDelay);
+          }
+          final retryResult = await generateStructuredJson(
+            apiKey: trimmedKey,
+            model: candidate.id,
+            parts: parts,
+            history: history,
+            systemInstruction: systemInstruction,
+            responseSchema: responseSchema,
+            temperature: temperature,
+            timeoutOverride: timeoutOverride,
+            allowModelFallback: false,
+            allowOverloadFallback: false,
+          );
+          if (retryResult.isSuccess) {
+            onModelUsed?.call(candidate.id);
+            return retryResult;
+          }
+          final retryFailure = retryResult.failureOrNull;
+          if (retryFailure is ApiFailure &&
+              (retryFailure.statusCode == 401 ||
+                  retryFailure.statusCode == 403)) {
+            return retryResult;
+          }
+        }
+        final baseMessage =
+            apiMessage ??
+            'Gemini is currently experiencing high demand (HTTP ${response.statusCode}).';
+        return Err<Map<String, dynamic>>(
+          ApiFailure(
+            statusCode: 503,
+            message: fallbackCandidates.isEmpty
+                ? baseMessage
+                : '$baseMessage Tried ${fallbackCandidates.length} alternate model${fallbackCandidates.length == 1 ? '' : 's'} without success. Please try again shortly.',
+          ),
+        );
+      }
+
       return Err<Map<String, dynamic>>(
         ApiFailure(
           statusCode: response.statusCode,
@@ -456,13 +558,18 @@ class GeminiClient {
       );
     }
 
-    return parseStructuredResponse(decodedBody);
+    final parsed = parseStructuredResponse(decodedBody);
+    if (parsed.isSuccess) {
+      onModelUsed?.call(normalizedModel);
+    }
+    return parsed;
   }
 
   /// Sends a minimal structured ping to verify [apiKey] and [model] connectivity.
   Future<Result<bool>> testConnection({
     required String apiKey,
     required String model,
+    void Function(String usedModel)? onModelUsed,
   }) async {
     final result = await generateStructuredJson(
       apiKey: apiKey,
@@ -471,8 +578,45 @@ class GeminiClient {
         GeminiTextPart('Respond with JSON {"status":"ok"}.'),
       ],
       temperature: 0,
+      onModelUsed: onModelUsed,
     );
     return result.map((json) => json.isNotEmpty);
+  }
+
+  Future<List<GeminiModelInfo>> _resolveOverloadCandidates({
+    required String apiKey,
+    required String excludedModel,
+  }) async {
+    List<GeminiModelInfo> pool = const <GeminiModelInfo>[];
+    if (_cachedModelsApiKey == apiKey &&
+        _cachedAvailableModels != null &&
+        _cachedAvailableModels!.isNotEmpty) {
+      pool = _cachedAvailableModels!;
+    } else {
+      final provided = cachedModelsProvider?.call();
+      if (provided != null && provided.isNotEmpty) {
+        pool = provided;
+      }
+    }
+
+    var candidates = pickOverloadFallbackModels(
+      models: pool,
+      excludedModel: excludedModel,
+      maxCandidates: 2,
+    );
+
+    if (candidates.length < 2) {
+      final refreshed = await listAvailableModels(apiKey: apiKey);
+      final refreshedModels = refreshed.valueOrNull;
+      if (refreshedModels != null && refreshedModels.isNotEmpty) {
+        candidates = pickOverloadFallbackModels(
+          models: refreshedModels,
+          excludedModel: excludedModel,
+          maxCandidates: 2,
+        );
+      }
+    }
+    return candidates;
   }
 
   /// Uploads a large file (e.g., PDF > 15 MB) using the resumable Gemini Files API.
@@ -674,6 +818,20 @@ class GeminiClient {
           lower.contains('invalid model');
     }
     return false;
+  }
+
+  static bool _isOverloadError(
+    int statusCode,
+    String rawBody,
+    String? apiMessage,
+  ) {
+    if (statusCode == 503) {
+      return true;
+    }
+    final combined = '${apiMessage ?? ''} $rawBody'.toLowerCase();
+    return combined.contains('unavailable') ||
+        combined.contains('high demand') ||
+        combined.contains('overloaded');
   }
 
   static _ParsedUploadedFile? _parseFilePayload(

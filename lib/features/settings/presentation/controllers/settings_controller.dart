@@ -282,17 +282,26 @@ class SettingsController extends AsyncNotifier<SettingsState> {
       await prefs.setGeminiModel(targetModel);
     }
 
+    String? usedModel;
     final result = await client.testConnection(
       apiKey: trimmed,
       model: targetModel,
+      onModelUsed: (model) => usedModel = model,
     );
 
     if (!ref.mounted) {
       return;
     }
     final verifiedModel = prefs.geminiModel;
+    final usedTemporaryFallback =
+        usedModel != null && usedModel != verifiedModel;
     final switchedFromOriginal =
         autoSwitched || verifiedModel != current.geminiModel;
+    final successMessage = usedTemporaryFallback
+        ? 'Connection verified via temporary fallback ($usedModel; $verifiedModel is busy).'
+        : (switchedFromOriginal
+              ? 'Switched to $verifiedModel and verified connection.'
+              : 'Connection verified ($verifiedModel).');
     result.when(
       success: (_) {
         state = AsyncData<SettingsState>(
@@ -302,9 +311,7 @@ class SettingsController extends AsyncNotifier<SettingsState> {
             availableModels: models,
             isTestingConnection: false,
             connectionSucceeded: true,
-            connectionMessage: switchedFromOriginal
-                ? 'Switched to $verifiedModel and verified connection.'
-                : 'Connection verified ($verifiedModel).',
+            connectionMessage: successMessage,
           ),
         );
       },

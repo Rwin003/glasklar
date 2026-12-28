@@ -449,4 +449,258 @@ void main() {
     );
     expect(result.valueOrNull, isTrue);
   });
+
+  test('HTTP 503 high demand falls back to alternate Flash model without overwriting preference', () async {
+    final calls = <String>[];
+    var fallbackCallbackCalled = false;
+    String? usedModel;
+
+    final client = GeminiClient(
+      overloadRetryDelay: Duration.zero,
+      onModelFallback: (_, _) async {
+        fallbackCallbackCalled = true;
+      },
+      httpClient: MockClient((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        if (request.url.path == '/v1beta/models') {
+          return http.Response(
+            _modelsPayload(<Map<String, Object?>>[
+              <String, Object?>{
+                'name': 'models/gemini-flash-latest',
+                'displayName': 'Flash Latest',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+              <String, Object?>{
+                'name': 'models/gemini-3.0-flash-lite',
+                'displayName': '3.0 Flash Lite',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+              <String, Object?>{
+                'name': 'models/gemini-2.5-flash',
+                'displayName': '2.5 Flash',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+            ]),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        if (request.url.path ==
+            '/v1beta/models/gemini-flash-latest:generateContent') {
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'error': <String, Object?>{
+                'code': 503,
+                'status': 'UNAVAILABLE',
+                'message': 'This model is currently experiencing high demand.',
+              },
+            }),
+            503,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        if (request.url.path ==
+            '/v1beta/models/gemini-3.0-flash-lite:generateContent') {
+          return http.Response(
+            _geminiEnvelope('{"ok":true}'),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        return http.Response('unexpected', 500);
+      }),
+    );
+    addTearDown(client.dispose);
+
+    final result = await client.generateStructuredJson(
+      apiKey: 'live-key',
+      model: 'gemini-flash-latest',
+      parts: const <GeminiPart>[GeminiTextPart('ping')],
+      onModelUsed: (m) => usedModel = m,
+    );
+
+    expect(result.isSuccess, isTrue);
+    expect(result.valueOrNull?['ok'], isTrue);
+    expect(usedModel, 'gemini-3.0-flash-lite');
+    expect(fallbackCallbackCalled, isFalse);
+    expect(calls, <String>[
+      'POST /v1beta/models/gemini-flash-latest:generateContent',
+      'GET /v1beta/models',
+      'POST /v1beta/models/gemini-3.0-flash-lite:generateContent',
+    ]);
+  });
+
+  test('HTTP 503 performs two-hop fallback reusing cached models without extra discovery calls', () async {
+    var listCalls = 0;
+    final generatePaths = <String>[];
+    String? usedModel;
+
+    final client = GeminiClient(
+      overloadRetryDelay: Duration.zero,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/v1beta/models') {
+          listCalls++;
+          return http.Response(
+            _modelsPayload(<Map<String, Object?>>[
+              <String, Object?>{
+                'name': 'models/gemini-flash-latest',
+                'displayName': 'Flash Latest',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+              <String, Object?>{
+                'name': 'models/gemini-3.0-flash-lite',
+                'displayName': '3.0 Flash Lite',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+              <String, Object?>{
+                'name': 'models/gemini-2.5-flash',
+                'displayName': '2.5 Flash',
+                'supportedGenerationMethods': <String>['generateContent'],
+              },
+            ]),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        generatePaths.add(request.url.path);
+        if (request.url.path ==
+            '/v1beta/models/gemini-2.5-flash:generateContent') {
+          return http.Response(
+            _geminiEnvelope('{"hop":2}'),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'error': <String, Object?>{
+              'status': 'UNAVAILABLE',
+              'message': 'Model overloaded',
+            },
+          }),
+          503,
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+
+    // Populate cache first.
+    final discovered = await client.listAvailableModels(apiKey: 'live-key');
+    expect(discovered.isSuccess, isTrue);
+    expect(listCalls, 1);
+
+    final result = await client.generateStructuredJson(
+      apiKey: 'live-key',
+      model: 'gemini-flash-latest',
+      parts: const <GeminiPart>[GeminiTextPart('ping')],
+      onModelUsed: (m) => usedModel = m,
+    );
+
+    expect(result.isSuccess, isTrue);
+    expect(usedModel, 'gemini-2.5-flash');
+    expect(listCalls, 1);
+    expect(generatePaths, <String>[
+      '/v1beta/models/gemini-flash-latest:generateContent',
+      '/v1beta/models/gemini-3.0-flash-lite:generateContent',
+      '/v1beta/models/gemini-2.5-flash:generateContent',
+    ]);
+  });
+
+  test('HTTP 503 returns graceful high-demand ApiFailure when all 2 fallbacks also fail', () async {
+    var generateCalls = 0;
+    var fallbackCallbackCalled = false;
+
+    final client = GeminiClient(
+      overloadRetryDelay: Duration.zero,
+      cachedModelsProvider: () => const <GeminiModelInfo>[
+        GeminiModelInfo(id: 'gemini-flash-latest', displayName: 'Latest'),
+        GeminiModelInfo(id: 'gemini-3.0-flash-lite', displayName: 'Lite'),
+        GeminiModelInfo(id: 'gemini-2.5-flash', displayName: '2.5 Flash'),
+        GeminiModelInfo(id: 'gemini-2.0-flash', displayName: '2.0 Flash'),
+      ],
+      onModelFallback: (_, _) async {
+        fallbackCallbackCalled = true;
+      },
+      httpClient: MockClient((request) async {
+        generateCalls++;
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'error': <String, Object?>{
+              'status': 'UNAVAILABLE',
+              'message': 'This model is currently experiencing high demand.',
+            },
+          }),
+          503,
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+
+    final result = await client.generateStructuredJson(
+      apiKey: 'live-key',
+      model: 'gemini-flash-latest',
+      parts: const <GeminiPart>[GeminiTextPart('ping')],
+    );
+
+    expect(generateCalls, 3); // primary + 2 alternates
+    expect(fallbackCallbackCalled, isFalse);
+    final failure = result.failureOrNull;
+    expect(failure, isA<ApiFailure>());
+    expect((failure! as ApiFailure).statusCode, 503);
+    expect(failure.message.toLowerCase(), contains('high demand'));
+    expect(failure.message, contains('Tried 2 alternate models'));
+  });
+
+  test(
+    'testConnection succeeds via temporary 503 fallback and reports used model',
+    () async {
+      String? usedModel;
+      final client = GeminiClient(
+        overloadRetryDelay: Duration.zero,
+        cachedModelsProvider: () => const <GeminiModelInfo>[
+          GeminiModelInfo(id: 'gemini-flash-latest', displayName: 'Latest'),
+          GeminiModelInfo(id: 'gemini-3.0-flash-lite', displayName: 'Lite'),
+          GeminiModelInfo(id: 'gemini-2.5-flash', displayName: '2.5 Flash'),
+        ],
+        httpClient: MockClient((request) async {
+          if (request.url.path ==
+              '/v1beta/models/gemini-flash-latest:generateContent') {
+            return http.Response(
+              jsonEncode(<String, Object?>{
+                'error': <String, Object?>{
+                  'status': 'UNAVAILABLE',
+                  'message': 'High demand',
+                },
+              }),
+              503,
+            );
+          }
+          return http.Response(_geminiEnvelope('{"status":"ok"}'), 200);
+        }),
+      );
+      addTearDown(client.dispose);
+
+      final result = await client.testConnection(
+        apiKey: 'valid-key',
+        model: 'gemini-flash-latest',
+        onModelUsed: (m) => usedModel = m,
+      );
+
+      expect(result.valueOrNull, isTrue);
+      expect(usedModel, 'gemini-3.0-flash-lite');
+    },
+  );
 }

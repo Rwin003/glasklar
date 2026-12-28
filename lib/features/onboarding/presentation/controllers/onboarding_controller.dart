@@ -122,9 +122,11 @@ class OnboardingController extends Notifier<OnboardingState> {
       }
     }
 
+    String? usedModel;
     final result = await client.testConnection(
       apiKey: trimmed,
       model: targetModel,
+      onModelUsed: (model) => usedModel = model,
     );
 
     if (!ref.mounted) {
@@ -132,12 +134,16 @@ class OnboardingController extends Notifier<OnboardingState> {
     }
 
     final verifiedModel = prefs.geminiModel;
+    final usedTemporaryFallback =
+        usedModel != null && usedModel != verifiedModel;
     result.when(
       success: (_) {
         state = state.copyWith(
           isTestingConnection: false,
           connectionSucceeded: true,
-          connectionMessage: 'Connected to $verifiedModel successfully.',
+          connectionMessage: usedTemporaryFallback
+              ? 'Connected via temporary fallback ($usedModel; $verifiedModel is busy).'
+              : 'Connected to $verifiedModel successfully.',
         );
       },
       failure: (failure) {

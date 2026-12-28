@@ -45,6 +45,7 @@ final notificationServiceProvider = Provider<NotificationService>(
 final geminiClientProvider = Provider<GeminiClient>((ref) {
   final prefs = ref.watch(preferencesServiceProvider);
   final client = GeminiClient(
+    cachedModelsProvider: () => prefs.discoveredGeminiModels,
     onModelFallback: (newModel, discoveredModels) async {
       await prefs.setGeminiModel(newModel);
       if (discoveredModels.isNotEmpty) {
