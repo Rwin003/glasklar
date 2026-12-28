@@ -114,25 +114,28 @@ class PdfLektionSaveSummary {
     required this.dictionaryAddedCount,
     required this.leitnerAddedCount,
     required this.leitnerSkippedCount,
+    this.skippedVocabCount = 0,
   });
 
   final int bookId;
   final int lektionId;
   final int lektionNumber;
   final int savedVocabCount;
+  final int skippedVocabCount;
   final int dictionaryAddedCount;
   final int leitnerAddedCount;
   final int leitnerSkippedCount;
 
   /// Human-readable snackbar message summarizing all DB updates.
   String toSummaryMessage() {
+    final newLabel = savedVocabCount == 1 ? 'word' : 'words';
+    final dupLabel = skippedVocabCount == 1 ? 'duplicate' : 'duplicates';
     final buffer = StringBuffer(
-      'Saved Lektion $lektionNumber ($savedVocabCount vocab, $dictionaryAddedCount added to offline dictionary',
+      'Saved: +$savedVocabCount new $newLabel ($skippedVocabCount $dupLabel skipped)',
     );
-    if (leitnerAddedCount > 0 || leitnerSkippedCount > 0) {
-      buffer.write(', $leitnerAddedCount added to Leitner Box 1');
+    if (leitnerAddedCount > 0) {
+      buffer.write(' · +$leitnerAddedCount to Leitner Box 1');
     }
-    buffer.write(').');
     return buffer.toString();
   }
 }

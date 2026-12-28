@@ -22,16 +22,19 @@ class DueReviewsCard extends StatelessWidget {
 
     return TranslucentListCard(
       onTap: onStartReview,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md + 2,
+        vertical: AppSpacing.md,
+      ),
       child: Row(
         children: <Widget>[
           Container(
-            width: 48,
-            height: 48,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: (hasDue ? AppColors.secondaryAccent : AppColors.success)
                   .withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: (hasDue ? AppColors.secondaryAccent : AppColors.success)
                     .withValues(alpha: 0.3),
@@ -40,7 +43,7 @@ class DueReviewsCard extends StatelessWidget {
             child: Icon(
               hasDue ? Icons.style_rounded : Icons.check_circle_outline_rounded,
               color: hasDue ? AppColors.secondaryAccent : AppColors.success,
-              size: 24,
+              size: 20,
             ),
           ),
           const SizedBox(width: AppSpacing.md),

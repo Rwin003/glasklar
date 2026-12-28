@@ -151,6 +151,9 @@ void main() {
       expect(inlineData['mime_type'], 'application/pdf');
       expect(inlineData['data'], base64Encode(pdfBytes));
 
+      final genConfig = sentBody['generationConfig'] as Map<String, dynamic>;
+      expect(genConfig['maxOutputTokens'], 8192);
+
       final draft = result.valueOrNull!;
       expect(draft.number, 13);
       expect(draft.title, 'Rund ums Wohnen');
@@ -492,5 +495,148 @@ void main() {
     final db = await appDatabase.database;
     final leitnerRows = await db.query(DatabaseSchema.leitnerCardsTable);
     expect(leitnerRows, hasLength(2));
+  });
+
+  test('strict duplicate-ignoring merge normalizes leading articles and diacritics across book_vocab, dictionary_entries, and leitner_cards', () async {
+    final appDatabase = AppDatabase(
+      databaseFactory: databaseFactoryFfi,
+      pathOverride: inMemoryDatabasePath,
+      curriculumPackLoader: () async => <String>[
+        await File('assets/curriculum/menschen_a2_1.json').readAsString(),
+      ],
+      starterDictionaryLoader: () async => '',
+    );
+    addTearDown(appDatabase.close);
+
+    final curriculumRepo = CurriculumRepositoryImpl(appDatabase);
+    final books = (await curriculumRepo.getBooks()).valueOrNull!;
+    final bookId = books.first.id;
+    final today = DateTime(2026, 12, 28);
+
+    // Seed an existing Lektion 30 with article/diacritic words.
+    final first = await curriculumRepo.saveExtractedLektion(
+      bookId: bookId,
+      lektion: const LektionPackEntry(
+        number: 30,
+        title: 'Alltag',
+        grammarTopics: <String>['Perfekt'],
+        roleplayScenario: 'Alltagssituation',
+        vocabulary: <VocabPackEntry>[
+          VocabPackEntry(word: 'Haus', article: 'das', persianMeaning: 'خانه'),
+          VocabPackEntry(
+            word: 'Straße',
+            article: 'die',
+            persianMeaning: 'خیابان',
+          ),
+          VocabPackEntry(
+            word: 'Äpfel',
+            article: 'die',
+            persianMeaning: 'سیب‌ها',
+          ),
+        ],
+      ),
+      conflictStrategy: LektionConflictStrategy.merge,
+      addToLeitner: true,
+      today: today,
+    );
+    expect(first.isSuccess, isTrue);
+    expect(first.valueOrNull!.savedVocabCount, 3);
+    expect(first.valueOrNull!.skippedVocabCount, 0);
+
+    // Re-import with duplicate variants ("das Haus", "strasse", "apfel") + 1 new word.
+    final second = await curriculumRepo.saveExtractedLektion(
+      bookId: bookId,
+      lektion: const LektionPackEntry(
+        number: 30,
+        title: 'Alltag',
+        grammarTopics: <String>['Perfekt'],
+        roleplayScenario: 'Alltagssituation',
+        vocabulary: <VocabPackEntry>[
+          VocabPackEntry(
+            word: 'das Haus',
+            article: 'das',
+            persianMeaning: 'خانه (تکراری)',
+          ),
+          VocabPackEntry(
+            word: 'strasse',
+            article: 'die',
+            persianMeaning: 'خیابان (تکراری)',
+          ),
+          VocabPackEntry(word: 'Apfel', article: 'der', persianMeaning: 'سیب'),
+          VocabPackEntry(
+            word: 'Gelassenheit',
+            article: 'die',
+            persianMeaning: 'آرامش درونی',
+          ),
+        ],
+      ),
+      conflictStrategy: LektionConflictStrategy.merge,
+      addToLeitner: true,
+      today: today,
+    );
+    expect(second.isSuccess, isTrue);
+    final summary = second.valueOrNull!;
+    // All 3 normalized duplicates ("das Haus", "strasse", "Apfel" vs "Äpfel") are skipped;
+    // only "Gelassenheit" is newly inserted.
+    expect(summary.savedVocabCount, 1);
+    expect(summary.skippedVocabCount, 3);
+    expect(summary.leitnerAddedCount, 1);
+    expect(summary.leitnerSkippedCount, 3);
+    expect(
+      summary.toSummaryMessage(),
+      'Saved: +1 new word (3 duplicates skipped) · +1 to Leitner Box 1',
+    );
+
+    // Verify pluralization and singular duplicate wording too.
+    final third = await curriculumRepo.saveExtractedLektion(
+      bookId: bookId,
+      lektion: const LektionPackEntry(
+        number: 30,
+        title: 'Alltag',
+        grammarTopics: <String>[],
+        roleplayScenario: '',
+        vocabulary: <VocabPackEntry>[
+          VocabPackEntry(
+            word: 'apfel',
+            article: 'der',
+            persianMeaning: 'سیب (تکراری)',
+          ),
+          VocabPackEntry(
+            word: 'Konzert',
+            article: 'das',
+            persianMeaning: 'کنسرت',
+          ),
+          VocabPackEntry(
+            word: 'Museum',
+            article: 'das',
+            persianMeaning: 'موزه',
+          ),
+        ],
+      ),
+      conflictStrategy: LektionConflictStrategy.merge,
+      addToLeitner: true,
+      today: today,
+    );
+    expect(third.valueOrNull!.savedVocabCount, 2);
+    expect(third.valueOrNull!.skippedVocabCount, 1);
+    expect(
+      third.valueOrNull!.toSummaryMessage(),
+      'Saved: +2 new words (1 duplicate skipped) · +2 to Leitner Box 1',
+    );
+
+    final db = await appDatabase.database;
+    final dictCountRows = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM ${DatabaseSchema.dictionaryEntriesTable} '
+      'WHERE word_normalized = ?',
+      <Object?>['haus'],
+    );
+    expect(dictCountRows.first['cnt'], 1);
+
+    final leitnerCountRows = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM ${DatabaseSchema.leitnerCardsTable} '
+      'WHERE LOWER(word) = ?',
+      <Object?>['haus'],
+    );
+    expect(leitnerCountRows.first['cnt'], 1);
   });
 }

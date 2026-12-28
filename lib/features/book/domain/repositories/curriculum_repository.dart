@@ -64,6 +64,22 @@ abstract interface class CurriculumRepository {
     required String roleplayScenario,
   });
 
+  /// Updates the title and CEFR level of an existing textbook.
+  Future<Result<void>> updateBook({
+    required int bookId,
+    required String title,
+    required String cefrLevel,
+  });
+
+  /// Deletes a textbook (and records its `book_key` so bundled books are not
+  /// re-seeded on the next launch). Returns the new active book ID, or `null`
+  /// if no books remain.
+  Future<Result<int?>> deleteBook(int bookId);
+
+  /// Deletes an individual Lektion (cascading `book_vocab`, preserving
+  /// Leitner flashcards with `lektion_id = NULL`).
+  Future<Result<void>> deleteLektion(int lektionId);
+
   /// Builds the curriculum prompt context up to [currentLektionNumber].
   Future<Result<StudyCurriculumContext>> getStudyCurriculumContext(
     int currentLektionNumber,

@@ -64,7 +64,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final dashboardAsync = ref.watch(todayDashboardProvider);
     final hasApiKey = ref.watch(hasApiKeyProvider).value ?? true;
     final greeting = AppDateUtils.germanGreeting(DateTime.now());
-    final headerClearance = PinnedGlassHeader.topClearance(context, 78);
+    final headerClearance = PinnedGlassHeader.topClearance(context, 68);
 
     return Stack(
       children: <Widget>[
@@ -76,60 +76,62 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             ref.invalidate(todayDashboardProvider);
             await ref.read(todayDashboardProvider.future);
           },
-          child: ListView(
+          child: SingleChildScrollView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               AppSpacing.screenPadding,
-              headerClearance + AppSpacing.md,
+              headerClearance + AppSpacing.sm,
               AppSpacing.screenPadding,
-              AppSpacing.floatingNavClearance,
+              AppSpacing.floatingNavClearance - 12,
             ),
-            children: <Widget>[
-              if (!hasApiKey) ...<Widget>[
-                OfflineStatusBanner(
-                  message:
-                      'Offline mode active. Add a Gemini key for AI practice.',
-                  actionLabel: 'Settings',
-                  onAction: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SettingsScreen(),
-                      ),
-                    );
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (!hasApiKey) ...<Widget>[
+                  OfflineStatusBanner(
+                    message: 'Offline mode active. Add a Gemini key for AI practice.',
+                    actionLabel: 'Settings',
+                    onAction: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                // Primary focus 1: Hero Study Timer Card
+                StudyTimerCard(
+                  todayLoggedSeconds:
+                      dashboardAsync.value?.todayLoggedSeconds ?? 0,
+                  dailyGoalMinutes:
+                      dashboardAsync.value?.dailyGoalMinutes ??
+                      ref.read(preferencesServiceProvider).dailyGoalMinutes,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                // Primary focus 2: Due Leitner Reviews Card
+                DueReviewsCard(
+                  dueCount: dashboardAsync.value?.dueLeitnerCount ?? 0,
+                  onStartReview: () {
+                    ref.read(selectedTabProvider.notifier).select(3);
                   },
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: 10),
+                // Primary focus 3: Quick Resume Active Book & Lektion
+                dashboardAsync.when(
+                  data: (data) => QuickResumeCard(
+                    summary: data.activeBook,
+                    onResume: () {
+                      ref.read(selectedTabProvider.notifier).select(1);
+                    },
+                  ),
+                  loading: () => const _QuickResumeSkeleton(),
+                  error: (_, _) => const SizedBox.shrink(),
+                ),
               ],
-              // Primary focus 1: Hero Study Timer Card
-              StudyTimerCard(
-                todayLoggedSeconds:
-                    dashboardAsync.value?.todayLoggedSeconds ?? 0,
-                dailyGoalMinutes:
-                    dashboardAsync.value?.dailyGoalMinutes ??
-                    ref.read(preferencesServiceProvider).dailyGoalMinutes,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              // Primary focus 2: Due Leitner Reviews Card
-              DueReviewsCard(
-                dueCount: dashboardAsync.value?.dueLeitnerCount ?? 0,
-                onStartReview: () {
-                  ref.read(selectedTabProvider.notifier).select(3);
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              // Primary focus 3: Quick Resume Active Book & Lektion
-              dashboardAsync.when(
-                data: (data) => QuickResumeCard(
-                  summary: data.activeBook,
-                  onResume: () {
-                    ref.read(selectedTabProvider.notifier).select(1);
-                  },
-                ),
-                loading: () => const _QuickResumeSkeleton(),
-                error: (_, _) => const SizedBox.shrink(),
-              ),
-            ],
+            ),
           ),
         ),
         Positioned(
@@ -148,13 +150,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                         greeting,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                            ),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: 3),
                       _StreakBadge(days: dashboardAsync.value?.streakDays ?? 0),
                     ],
                   ),
@@ -200,7 +201,7 @@ class _StreakBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = days == 1 ? '1 day streak' : '$days day streak';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.5),
       decoration: BoxDecoration(
         color: AppColors.primaryAccent.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
@@ -265,7 +266,7 @@ class _QuickResumeSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 112,
+      height: 92,
       decoration: BoxDecoration(
         color: AppColors.listGlassFill,
         borderRadius: BorderRadius.circular(AppSpacing.listCardRadius),

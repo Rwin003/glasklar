@@ -188,7 +188,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           enableSuggestions: false,
                           decoration: InputDecoration(
                             labelText: 'Gemini API Key',
-                            hintText: 'Stored in flutter_secure_storage',
+                            hintText: 'API Key...',
                             suffixIcon: IconButton(
                               tooltip: _obscureKey ? 'Show key' : 'Hide key',
                               icon: Icon(

@@ -7,6 +7,7 @@ import '../../../core/network/gemini_models.dart';
 import '../../../core/services/preferences_service.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/utils/german_article_helper.dart';
+import '../../../core/utils/german_text_normalizer.dart';
 import '../domain/entities/pdf_lektion_import.dart';
 
 /// Size-aware Gemini service that extracts a single German textbook Lektion from PDF.
@@ -188,7 +189,8 @@ class PdfLektionImportService {
           'Rules:\n'
           '- Strictly ignore other Lektions outside the requested target/page range.\n'
           '- For nouns, ALWAYS split article into "article" (der/die/das) and keep "word" bare.\n'
-          '- Extract up to 40 of the most useful words/expressions for this Lektion.\n'
+          '- Extract ALL important and useful vocabulary from this Lektion: all key nouns (with der/die/das & plural), verbs (with verb_forms), adjectives, adverbs, and useful everyday expressions — typically 25–60+ words per Lektion. NEVER summarize down to just 5–10 sample words.\n'
+          '- Keep example sentences concise and natural so the full vocabulary list fits cleanly inside the JSON output.\n'
           '- Do not invent unrelated chapters.';
 
       final response = await _geminiClient.generateStructuredJson(
@@ -203,6 +205,7 @@ class PdfLektionImportService {
         ],
         responseSchema: _lektionResponseSchema,
         temperature: 0.2,
+        maxOutputTokens: 8192,
         timeoutOverride: extractionTimeout,
       );
 
@@ -295,9 +298,8 @@ class PdfLektionImportService {
           }
         }
 
-        final dedupeKey =
-            '${cleanWord.toLowerCase()}|${normalizedArticle ?? ''}';
-        if (!seenVocab.add(dedupeKey)) {
+        final dedupeKey = GermanTextNormalizer.normalize(cleanWord);
+        if (dedupeKey.isEmpty || !seenVocab.add(dedupeKey)) {
           continue;
         }
 

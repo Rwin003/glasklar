@@ -26,7 +26,10 @@ class QuickResumeCard extends StatelessWidget {
 
     return TranslucentListCard(
       onTap: onResume,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md + 2,
+        vertical: AppSpacing.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -58,7 +61,7 @@ class QuickResumeCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: <Widget>[
               Expanded(
@@ -66,7 +69,9 @@ class QuickResumeCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Lektion ${summary.lektionNumber}',
+                      summary.lektionNumber > 0
+                          ? 'Lektion ${summary.lektionNumber}'
+                          : 'Get started',
                       style: textTheme.labelMedium?.copyWith(
                         color: AppColors.textSecondary,
                       ),
@@ -85,8 +90,8 @@ class QuickResumeCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Container(
-                width: 40,
-                height: 40,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.primaryAccent.withValues(alpha: 0.16),
@@ -94,17 +99,17 @@ class QuickResumeCard extends StatelessWidget {
                 child: const Icon(
                   Icons.arrow_forward_rounded,
                   color: AppColors.primaryAccent,
-                  size: 20,
+                  size: 18,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 5,
+              minHeight: 4,
               backgroundColor: Colors.white.withValues(alpha: 0.08),
               valueColor: const AlwaysStoppedAnimation<Color>(
                 AppColors.primaryAccent,

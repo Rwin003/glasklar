@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,30 +96,84 @@ class _ImportPdfLektionScreenState
     if (conflict != null) {
       final chosen = await showDialog<LektionConflictStrategy>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: AppColors.surfaceElevated,
-          title: Text('Lektion ${conflict.number} Already Exists'),
-          content: Text(
-            'This book already has "Lektion ${conflict.number}: ${conflict.title}". How would you like to save the extracted content?',
+        barrierColor: Colors.black.withValues(alpha: 0.55),
+        builder: (dialogContext) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.xl,
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: AppColors.glassSurface.withValues(alpha: 0.86),
+                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Lektion ${conflict.number} Already Exists',
+                      style: Theme.of(dialogContext).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'This book already has "Lektion ${conflict.number}: ${conflict.title}". Merge adds only new words and ignores duplicates so existing progress stays intact.',
+                      style: Theme.of(dialogContext).textTheme.bodyMedium
+                          ?.copyWith(
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.of(dialogContext)
+                              .pop(LektionConflictStrategy.merge),
+                      child: const Text('Merge (Ignore Duplicates)'),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext)
+                                    .pop(LektionConflictStrategy.overwrite),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.warning,
+                              side: BorderSide(
+                                color: AppColors.warning.withValues(
+                                  alpha: 0.35,
+                                ),
+                              ),
+                            ),
+                            child: const Text('Overwrite'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
-            OutlinedButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext)
-                      .pop(LektionConflictStrategy.overwrite),
-              child: const Text('Overwrite'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext)
-                      .pop(LektionConflictStrategy.merge),
-              child: const Text('Merge'),
-            ),
-          ],
+          ),
         ),
       );
       if (chosen == null || !mounted) {
@@ -802,10 +857,10 @@ class _StepTwoPreviewView extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: Text(
-                'VOCABULARY (${draft.selectedVocabCount}/${draft.vocabulary.length})',
+                'VOCABULARY · ${draft.vocabulary.length} extracted (${draft.selectedVocabCount} selected)',
                 style: textTheme.labelSmall?.copyWith(
                   color: AppColors.textSecondary,
-                  letterSpacing: 1.0,
+                  letterSpacing: 0.8,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -815,7 +870,7 @@ class _StepTwoPreviewView extends StatelessWidget {
                 onPressed: state.isBusy
                     ? null
                     : () => onSetAllVocab(!allSelected),
-                child: Text(allSelected ? 'Clear all' : 'Select all'),
+                child: Text(allSelected ? 'Deselect All' : 'Select All'),
               ),
           ],
         ),

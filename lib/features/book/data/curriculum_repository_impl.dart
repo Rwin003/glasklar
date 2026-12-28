@@ -24,6 +24,43 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
   static int _customBookCounter = 0;
   static final Random _random = Random();
 
+  /// Returns a diacritic-folded, article-stripped comparison key for German words
+  /// so `"das Haus"` and `"Haus"` or `"Straße"` and `"strasse"` match cleanly.
+  static String normalizeGermanWordKey(String rawWord) {
+    var cleaned = rawWord.trim();
+    final prefixMatch = RegExp(
+      r'^(der|die|das)\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(cleaned);
+    if (prefixMatch != null) {
+      final stripped = prefixMatch.group(2)?.trim();
+      if (stripped != null && stripped.isNotEmpty) {
+        cleaned = stripped;
+      }
+    }
+    return GermanTextNormalizer.normalize(cleaned);
+  }
+
+  static (String word, String? article) _splitLeadingArticle(
+    String rawWord,
+    String? existingArticle,
+  ) {
+    var word = rawWord.trim();
+    var article = _cleanNullable(existingArticle);
+    final prefixMatch = RegExp(
+      r'^(der|die|das)\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(word);
+    if (prefixMatch != null) {
+      article ??= prefixMatch.group(1)?.toLowerCase();
+      final stripped = prefixMatch.group(2)?.trim();
+      if (stripped != null && stripped.isNotEmpty) {
+        word = stripped;
+      }
+    }
+    return (word, article);
+  }
+
   /// Generates a guaranteed-unique, ASCII-safe `book_key` for any textbook title
   /// (including spaces, German umlauts, Persian/Unicode text, and duplicates).
   static String generateUniqueBookKey(String title) {
@@ -360,66 +397,75 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
           );
         }
 
+        // Load normalized keys for strict duplicate-ignoring merge.
+        final existingBookVocabRows = await txn.query(
+          DatabaseSchema.bookVocabTable,
+          columns: const <String>['word'],
+          where: 'lektion_id = ?',
+          whereArgs: <Object?>[lektionId],
+        );
+        final existingBookVocabKeys = existingBookVocabRows
+            .map((r) => normalizeGermanWordKey(r['word'] as String? ?? ''))
+            .where((k) => k.isNotEmpty)
+            .toSet();
+
+        final existingDictRows = await txn.query(
+          DatabaseSchema.dictionaryEntriesTable,
+          columns: const <String>['word', 'word_normalized'],
+        );
+        final existingDictKeys = <String>{
+          for (final r in existingDictRows)
+            if ((r['word_normalized'] as String? ?? '').isNotEmpty)
+              normalizeGermanWordKey(r['word_normalized'] as String)
+            else if ((r['word'] as String? ?? '').isNotEmpty)
+              normalizeGermanWordKey(r['word'] as String),
+        };
+
+        final existingLeitnerKeys = <String>{};
+        if (addToLeitner) {
+          final existingLeitnerRows = await txn.query(
+            DatabaseSchema.leitnerCardsTable,
+            columns: const <String>['word'],
+          );
+          for (final r in existingLeitnerRows) {
+            final key = normalizeGermanWordKey(r['word'] as String? ?? '');
+            if (key.isNotEmpty) {
+              existingLeitnerKeys.add(key);
+            }
+          }
+        }
+
         var savedVocab = 0;
+        var skippedVocab = 0;
         var dictAdded = 0;
         var leitnerAdded = 0;
         var leitnerSkipped = 0;
 
         for (final vocab in lektion.vocabulary) {
-          final cleanedWord = vocab.word.trim();
+          final (cleanedWord, article) = _splitLeadingArticle(
+            vocab.word,
+            vocab.article,
+          );
           final cleanedMeaning = vocab.persianMeaning.trim();
           if (cleanedWord.isEmpty || cleanedMeaning.isEmpty) {
             continue;
           }
-          final article = _cleanNullable(vocab.article);
+          final normalizedKey = normalizeGermanWordKey(cleanedWord);
+          if (normalizedKey.isEmpty) {
+            continue;
+          }
           final plural = _cleanNullable(vocab.plural);
           final verbForms = _cleanNullable(vocab.verbForms);
           final exampleDe = _cleanNullable(vocab.exampleDe);
           final exampleFa = _cleanNullable(vocab.exampleFa);
 
-          final vocabRowId = await txn.insert(
-            DatabaseSchema.bookVocabTable,
-            <String, Object?>{
-              'lektion_id': lektionId,
-              'word': cleanedWord,
-              'article': article,
-              'plural': plural,
-              'verb_forms': verbForms,
-              'persian_meaning': cleanedMeaning,
-              'example_de': exampleDe,
-              'example_fa': exampleFa,
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
-          if (vocabRowId > 0) {
-            savedVocab++;
-          }
-
-          // Insert into normalized dictionary_entries (FTS5 synced if available).
-          final dictRowId = await txn.insert(
-            DatabaseSchema.dictionaryEntriesTable,
-            <String, Object?>{
-              'word': cleanedWord,
-              'word_normalized': GermanTextNormalizer.normalize(cleanedWord),
-              'article': article,
-              'plural': plural,
-              'verb_forms': verbForms,
-              'persian_meaning': cleanedMeaning,
-              'example_de': exampleDe,
-              'example_fa': exampleFa,
-              'source': 'imported',
-              'updated_at': nowUtc,
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
-          if (dictRowId > 0) {
-            dictAdded++;
-          }
-
-          if (addToLeitner) {
-            final leitnerId = await txn.insert(
-              DatabaseSchema.leitnerCardsTable,
+          if (existingBookVocabKeys.contains(normalizedKey)) {
+            skippedVocab++;
+          } else {
+            final vocabRowId = await txn.insert(
+              DatabaseSchema.bookVocabTable,
               <String, Object?>{
+                'lektion_id': lektionId,
                 'word': cleanedWord,
                 'article': article,
                 'plural': plural,
@@ -427,17 +473,68 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
                 'persian_meaning': cleanedMeaning,
                 'example_de': exampleDe,
                 'example_fa': exampleFa,
-                'lektion_id': lektionId,
-                'box': 1,
-                'next_review_date': todayIso,
-                'created_at': nowUtc,
               },
               conflictAlgorithm: ConflictAlgorithm.ignore,
             );
-            if (leitnerId > 0) {
-              leitnerAdded++;
+            if (vocabRowId > 0) {
+              existingBookVocabKeys.add(normalizedKey);
+              savedVocab++;
             } else {
+              skippedVocab++;
+            }
+          }
+
+          // Insert into normalized dictionary_entries (FTS5 synced if available).
+          if (!existingDictKeys.contains(normalizedKey)) {
+            final dictRowId = await txn.insert(
+              DatabaseSchema.dictionaryEntriesTable,
+              <String, Object?>{
+                'word': cleanedWord,
+                'word_normalized': normalizedKey,
+                'article': article,
+                'plural': plural,
+                'verb_forms': verbForms,
+                'persian_meaning': cleanedMeaning,
+                'example_de': exampleDe,
+                'example_fa': exampleFa,
+                'source': 'imported',
+                'updated_at': nowUtc,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+            if (dictRowId > 0) {
+              existingDictKeys.add(normalizedKey);
+              dictAdded++;
+            }
+          }
+
+          if (addToLeitner) {
+            if (existingLeitnerKeys.contains(normalizedKey)) {
               leitnerSkipped++;
+            } else {
+              final leitnerId = await txn.insert(
+                DatabaseSchema.leitnerCardsTable,
+                <String, Object?>{
+                  'word': cleanedWord,
+                  'article': article,
+                  'plural': plural,
+                  'verb_forms': verbForms,
+                  'persian_meaning': cleanedMeaning,
+                  'example_de': exampleDe,
+                  'example_fa': exampleFa,
+                  'lektion_id': lektionId,
+                  'box': 1,
+                  'next_review_date': todayIso,
+                  'created_at': nowUtc,
+                },
+                conflictAlgorithm: ConflictAlgorithm.ignore,
+              );
+              if (leitnerId > 0) {
+                existingLeitnerKeys.add(normalizedKey);
+                leitnerAdded++;
+              } else {
+                leitnerSkipped++;
+              }
             }
           }
         }
@@ -447,6 +544,7 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
           lektionId: lektionId,
           lektionNumber: lektion.number,
           savedVocabCount: savedVocab,
+          skippedVocabCount: skippedVocab,
           dictionaryAddedCount: dictAdded,
           leitnerAddedCount: leitnerAdded,
           leitnerSkippedCount: leitnerSkipped,
@@ -535,6 +633,15 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
     bool setActive = true,
   }) async {
     final db = await _appDatabase.database;
+    try {
+      await db.delete(
+        DatabaseSchema.dismissedBundledBooksTable,
+        where: 'book_key = ?',
+        whereArgs: <Object?>[pack.bookKey],
+      );
+    } catch (_) {
+      // Safe fallback if table is unavailable.
+    }
     final seeded = await CurriculumSeeder.upsertBookPack(
       db,
       pack,
@@ -651,6 +758,130 @@ class CurriculumRepositoryImpl implements CurriculumRepository {
       return Err<int>(
         DatabaseFailure(
           message: _formatDbError('Could not add Lektion $number', e),
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> updateBook({
+    required int bookId,
+    required String title,
+    required String cefrLevel,
+  }) async {
+    final trimmedTitle = title.trim();
+    final trimmedLevel = cefrLevel.trim();
+    if (trimmedTitle.isEmpty || trimmedLevel.isEmpty) {
+      return const Err<void>(
+        ValidationFailure(message: 'Title and CEFR level are required.'),
+      );
+    }
+    try {
+      final db = await _appDatabase.database;
+      await db.update(
+        DatabaseSchema.booksTable,
+        <String, Object?>{'title': trimmedTitle, 'level': trimmedLevel},
+        where: 'id = ?',
+        whereArgs: <Object?>[bookId],
+      );
+      return const Success<void>(null);
+    } catch (e) {
+      return Err<void>(
+        DatabaseFailure(
+          message: _formatDbError('Failed to update textbook', e),
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<int?>> deleteBook(int bookId) async {
+    try {
+      final db = await _appDatabase.database;
+      final nextActiveId = await db.transaction<int?>((txn) async {
+        final rows = await txn.query(
+          DatabaseSchema.booksTable,
+          columns: const <String>['book_key', 'is_active'],
+          where: 'id = ?',
+          whereArgs: <Object?>[bookId],
+          limit: 1,
+        );
+        if (rows.isEmpty) {
+          return null;
+        }
+        final bookKey = (rows.first['book_key'] as String? ?? '').trim();
+        final wasActive = (rows.first['is_active'] as int? ?? 0) == 1;
+
+        if (bookKey.isNotEmpty) {
+          await txn.insert(
+            DatabaseSchema.dismissedBundledBooksTable,
+            <String, Object?>{
+              'book_key': bookKey,
+              'dismissed_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+
+        await txn.delete(
+          DatabaseSchema.booksTable,
+          where: 'id = ?',
+          whereArgs: <Object?>[bookId],
+        );
+
+        final remaining = await txn.query(
+          DatabaseSchema.booksTable,
+          columns: const <String>['id', 'is_active'],
+          orderBy: 'sort_order ASC, id ASC',
+        );
+        if (remaining.isEmpty) {
+          return null;
+        }
+        final existingActive = remaining.where(
+          (r) => (r['is_active'] as int? ?? 0) == 1,
+        );
+        if (!wasActive && existingActive.isNotEmpty) {
+          return existingActive.first['id'] as int;
+        }
+        final newActiveId = remaining.first['id'] as int;
+        await txn.update(DatabaseSchema.booksTable, <String, Object?>{
+          'is_active': 0,
+        });
+        await txn.update(
+          DatabaseSchema.booksTable,
+          <String, Object?>{'is_active': 1},
+          where: 'id = ?',
+          whereArgs: <Object?>[newActiveId],
+        );
+        return newActiveId;
+      });
+      return Success<int?>(nextActiveId);
+    } catch (e) {
+      return Err<int?>(
+        DatabaseFailure(
+          message: _formatDbError('Failed to delete textbook', e),
+          cause: e,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteLektion(int lektionId) async {
+    try {
+      final db = await _appDatabase.database;
+      await db.delete(
+        DatabaseSchema.lektionsTable,
+        where: 'id = ?',
+        whereArgs: <Object?>[lektionId],
+      );
+      return const Success<void>(null);
+    } catch (e) {
+      return Err<void>(
+        DatabaseFailure(
+          message: _formatDbError('Failed to delete Lektion', e),
           cause: e,
         ),
       );

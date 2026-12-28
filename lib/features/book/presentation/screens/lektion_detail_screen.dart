@@ -12,6 +12,7 @@ import '../../../../core/widgets/ambient_background.dart';
 import '../../../../core/widgets/article_badge.dart';
 import '../../../../core/widgets/bidi_text.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/glass_confirm_dialog.dart';
 import '../../../vocab/presentation/controllers/vocab_controller.dart';
 import '../../domain/entities/book_entities.dart';
 import '../controllers/book_controller.dart';
@@ -63,6 +64,46 @@ class LektionDetailScreen extends ConsumerWidget {
                 ref
                     .read(bookControllerProvider.notifier)
                     .toggleLektionCompleted(liveLektion),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Delete Lektion',
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: AppColors.error,
+            ),
+            onPressed: () async {
+              final confirmed = await showGlassConfirmDialog(
+                context: context,
+                title: 'Delete Lektion ${liveLektion.number}?',
+                message:
+                    'Are you sure you want to delete "Lektion ${liveLektion.number}: ${liveLektion.title}"? Your Leitner flashcards will stay safe.',
+                confirmLabel: 'Delete',
+              );
+              if (!confirmed || !context.mounted) {
+                return;
+              }
+              final result = await ref
+                  .read(bookControllerProvider.notifier)
+                  .deleteLektion(liveLektion.id);
+              if (!context.mounted) {
+                return;
+              }
+              result.when(
+                success: (_) {
+                  unawaited(HapticFeedback.mediumImpact());
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Deleted Lektion ${liveLektion.number}.'),
+                    ),
+                  );
+                  Navigator.of(context).pop();
+                },
+                failure: (failure) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(failure.message)));
+                },
               );
             },
           ),

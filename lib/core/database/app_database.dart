@@ -174,6 +174,8 @@ class AppDatabase {
             await DatabaseSchema.dropFts5Artifacts(db);
             _isFts5Available = false;
           }
+        case 6:
+          await DatabaseSchema.ensureBooksTableSchema(db);
         default:
           break;
       }

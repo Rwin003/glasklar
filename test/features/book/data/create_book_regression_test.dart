@@ -376,4 +376,94 @@ void main() {
     expect(result.failureOrNull, isA<DatabaseFailure>());
     expect(result.failureOrNull!.message, contains('no such table: books'));
   });
+
+  test('updateBook, delete pre-seeded book without re-seeding on reopen, and deleteLektion keeping Leitner cards', () async {
+    final tempDir = await Directory.systemTemp.createTemp('glasklar_del_book_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    final dbPath = p.join(tempDir.path, 'book_lifecycle.db');
+
+    Future<List<String>> loadBothPacks() async => <String>[
+      await File('assets/curriculum/menschen_a2_1.json').readAsString(),
+      await File('assets/curriculum/menschen_a2_2.json').readAsString(),
+    ];
+
+    final db1 = AppDatabase(
+      databaseFactory: databaseFactoryFfi,
+      pathOverride: dbPath,
+      curriculumPackLoader: loadBothPacks,
+      starterDictionaryLoader: () async => '',
+    );
+
+    final repo1 = CurriculumRepositoryImpl(db1);
+    final initialBooks = (await repo1.getBooks()).valueOrNull!;
+    expect(initialBooks, hasLength(2));
+    final a21 = initialBooks.firstWhere((b) => b.bookKey == 'menschen_a2_1');
+    final a22 = initialBooks.firstWhere((b) => b.bookKey == 'menschen_a2_2');
+    expect(a21.isActive, isTrue);
+
+    // Edit book title & CEFR level.
+    final updateResult = await repo1.updateBook(
+      bookId: a22.id,
+      title: 'Menschen A2.2 (Edited)',
+      cefrLevel: 'A2.2',
+    );
+    expect(updateResult.isSuccess, isTrue);
+
+    // Seed a Leitner card referencing a Lektion in A2.2, then delete that Lektion.
+    final a22Lektions = (await repo1.getLektionsForBook(a22.id)).valueOrNull!;
+    final targetLektion = a22Lektions.first;
+    final rawDb = await db1.database;
+    await rawDb.insert(DatabaseSchema.leitnerCardsTable, <String, Object?>{
+      'word': 'Gitarre',
+      'article': 'die',
+      'persian_meaning': 'گیتار',
+      'lektion_id': targetLektion.id,
+      'box': 2,
+      'next_review_date': '2027-01-01',
+      'created_at': '2026-12-28T00:00:00Z',
+    });
+
+    final delLektionResult = await repo1.deleteLektion(targetLektion.id);
+    expect(delLektionResult.isSuccess, isTrue);
+
+    final preservedCards = await rawDb.query(
+      DatabaseSchema.leitnerCardsTable,
+      where: 'word = ?',
+      whereArgs: <Object?>['Gitarre'],
+    );
+    expect(preservedCards, hasLength(1));
+    expect(preservedCards.first['lektion_id'], isNull);
+
+    // Delete pre-seeded active book Menschen A2.1 -> should activate A2.2.
+    final deleteResult = await repo1.deleteBook(a21.id);
+    expect(deleteResult.isSuccess, isTrue);
+    expect(deleteResult.valueOrNull, a22.id);
+
+    final afterDeleteBooks = (await repo1.getBooks()).valueOrNull!;
+    expect(afterDeleteBooks, hasLength(1));
+    expect(afterDeleteBooks.first.id, a22.id);
+    expect(afterDeleteBooks.first.title, 'Menschen A2.2 (Edited)');
+    expect(afterDeleteBooks.first.isActive, isTrue);
+
+    await db1.close();
+
+    // Reopen database: seeder MUST NOT re-insert deleted Menschen A2.1.
+    final db2 = AppDatabase(
+      databaseFactory: databaseFactoryFfi,
+      pathOverride: dbPath,
+      curriculumPackLoader: loadBothPacks,
+      starterDictionaryLoader: () async => '',
+    );
+    addTearDown(db2.close);
+
+    final repo2 = CurriculumRepositoryImpl(db2);
+    final reopenedBooks = (await repo2.getBooks()).valueOrNull!;
+    expect(reopenedBooks, hasLength(1));
+    expect(reopenedBooks.first.bookKey, 'menschen_a2_2');
+    expect(reopenedBooks.first.isActive, isTrue);
+  });
 }

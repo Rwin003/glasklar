@@ -213,7 +213,7 @@ class _ApiKeyStep extends StatelessWidget {
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: 'Gemini API Key',
-                  hintText: 'AIza...',
+                  hintText: 'API Key...',
                   suffixIcon: IconButton(
                     tooltip: obscureKey ? 'Show key' : 'Hide key',
                     icon: Icon(

@@ -7,7 +7,7 @@ abstract final class AppConstants {
   static const String databaseName = 'deutschflow.db';
 
   /// Current SQLite schema version.
-  static const int databaseVersion = 5;
+  static const int databaseVersion = 6;
 
   /// Bundled JSON curriculum packs seeded idempotently on startup/migration.
   static const List<String> bundledCurriculumAssets = <String>[

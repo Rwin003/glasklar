@@ -240,6 +240,21 @@ class _FakeCurriculumRepository implements CurriculumRepository {
     required int lektionId,
     required bool isCompleted,
   }) async => const Success<void>(null);
+
+  @override
+  Future<Result<void>> updateBook({
+    required int bookId,
+    required String title,
+    required String cefrLevel,
+  }) async => const Success<void>(null);
+
+  @override
+  Future<Result<int?>> deleteBook(int bookId) async =>
+      const Success<int?>(null);
+
+  @override
+  Future<Result<void>> deleteLektion(int lektionId) async =>
+      const Success<void>(null);
 }
 
 class _FakeLeitnerRepository implements LeitnerRepository {

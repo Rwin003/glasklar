@@ -7,6 +7,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../today/presentation/controllers/today_dashboard_controller.dart';
+import '../../../vocab/presentation/controllers/vocab_controller.dart';
 import '../../data/curriculum_repository_impl.dart';
 import '../../domain/entities/book_entities.dart';
 import '../../domain/entities/curriculum_book_pack.dart';
@@ -142,6 +143,63 @@ class BookController extends AsyncNotifier<BookTabState> {
         );
     if (result.isSuccess) {
       _invalidateRelated();
+      ref.invalidateSelf();
+    }
+    return result;
+  }
+
+  /// Updates the title and CEFR level of an existing textbook.
+  Future<Result<void>> updateBook({
+    required int bookId,
+    required String title,
+    required String cefrLevel,
+  }) async {
+    final result = await ref
+        .read(curriculumRepositoryProvider)
+        .updateBook(bookId: bookId, title: title, cefrLevel: cefrLevel);
+    if (result.isSuccess) {
+      _invalidateRelated();
+      ref.invalidateSelf();
+    }
+    return result;
+  }
+
+  /// Deletes a textbook (including pre-seeded books) and switches to another
+  /// remaining book if available.
+  Future<Result<int?>> deleteBook(int bookId) async {
+    final result = await ref
+        .read(curriculumRepositoryProvider)
+        .deleteBook(bookId);
+    if (result.isSuccess) {
+      final newActiveId = result.valueOrNull;
+      if (newActiveId != null) {
+        final lektions =
+            (await ref
+                    .read(curriculumRepositoryProvider)
+                    .getLektionsForBook(newActiveId))
+                .valueOrNull ??
+            const <Lektion>[];
+        if (lektions.isNotEmpty) {
+          await ref
+              .read(preferencesServiceProvider)
+              .setCurrentLektionNumber(lektions.first.number);
+        }
+      }
+      _invalidateRelated();
+      ref.invalidate(vocabControllerProvider);
+      ref.invalidateSelf();
+    }
+    return result;
+  }
+
+  /// Deletes an individual Lektion while keeping Leitner flashcards intact.
+  Future<Result<void>> deleteLektion(int lektionId) async {
+    final result = await ref
+        .read(curriculumRepositoryProvider)
+        .deleteLektion(lektionId);
+    if (result.isSuccess) {
+      _invalidateRelated();
+      ref.invalidate(vocabControllerProvider);
       ref.invalidateSelf();
     }
     return result;

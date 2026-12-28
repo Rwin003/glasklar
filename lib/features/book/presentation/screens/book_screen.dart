@@ -11,6 +11,7 @@ import '../../../../core/widgets/bidi_text.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/glass_bottom_sheet.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/glass_confirm_dialog.dart';
 import '../../../../core/widgets/pinned_glass_header.dart';
 import '../../domain/entities/book_entities.dart';
 import '../controllers/book_controller.dart';
@@ -75,10 +76,23 @@ class _BookScreenState extends ConsumerState<BookScreen> {
               ),
               children: <Widget>[
                 if (activeBook != null) ...<Widget>[
-                  _BookProgressHeader(book: activeBook),
+                  _BookProgressHeader(
+                    book: activeBook,
+                    onEdit: () => _showEditBookDialog(context, ref, activeBook),
+                    onDelete: () =>
+                        _confirmAndDeleteBook(context, ref, activeBook),
+                  ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
-                if (state.lektions.isEmpty)
+                if (state.books.isEmpty)
+                  EmptyStateView(
+                    icon: Icons.library_books_outlined,
+                    title: 'No books installed',
+                    subtitle: 'Create a custom textbook, import a JSON pack, or extract a Lektion from PDF.',
+                    actionLabel: 'Add Book',
+                    onAction: () => _showAddOptionsSheet(context, ref, null),
+                  )
+                else if (state.lektions.isEmpty)
                   EmptyStateView(
                     icon: Icons.menu_book_rounded,
                     title: 'No Lektions yet',
@@ -115,6 +129,8 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                                 .toggleLektionCompleted(lektion),
                           );
                         },
+                        onDelete: () =>
+                            _confirmAndDeleteLektion(context, ref, lektion),
                       ),
                     );
                   }),
@@ -494,6 +510,173 @@ class _BookScreenState extends ConsumerState<BookScreen> {
     grammarController.dispose();
     roleplayController.dispose();
   }
+
+  Future<void> _showEditBookDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Book book,
+  ) async {
+    final titleController = TextEditingController(text: book.title);
+    const levels = <String>[
+      'A1.1',
+      'A1.2',
+      'A2.1',
+      'A2.2',
+      'B1.1',
+      'B1.2',
+      'B2',
+    ];
+    var selectedLevel = levels.contains(book.cefrLevel)
+        ? book.cefrLevel
+        : 'A2.1';
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: AppColors.surfaceElevated,
+          title: const Text('Edit Book'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(labelText: 'Book Title'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                initialValue: selectedLevel,
+                dropdownColor: AppColors.surfaceElevated,
+                decoration: const InputDecoration(labelText: 'CEFR Level'),
+                items: levels
+                    .map(
+                      (level) => DropdownMenuItem<String>(
+                        value: level,
+                        child: Text(level),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => selectedLevel = value);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved ?? false) {
+      final result = await ref
+          .read(bookControllerProvider.notifier)
+          .updateBook(
+            bookId: book.id,
+            title: titleController.text,
+            cefrLevel: selectedLevel,
+          );
+      if (context.mounted) {
+        result.when(
+          success: (_) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Updated "${titleController.text.trim()}" ($selectedLevel).',
+                ),
+              ),
+            );
+          },
+          failure: (failure) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(failure.message)));
+          },
+        );
+      }
+    }
+    titleController.dispose();
+  }
+
+  Future<void> _confirmAndDeleteBook(
+    BuildContext context,
+    WidgetRef ref,
+    Book book,
+  ) async {
+    final confirmed = await showGlassConfirmDialog(
+      context: context,
+      title: 'Delete Book?',
+      message:
+          'Are you sure you want to delete "${book.title}"? All ${book.totalCount} Lektion${book.totalCount == 1 ? '' : 's'} and their vocabulary list entries will be removed. Your Leitner flashcards will stay safe.',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+
+    final result = await ref
+        .read(bookControllerProvider.notifier)
+        .deleteBook(book.id);
+    if (!context.mounted) {
+      return;
+    }
+    result.when(
+      success: (_) {
+        unawaited(HapticFeedback.mediumImpact());
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Deleted "${book.title}".')));
+      },
+      failure: (failure) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failure.message)));
+      },
+    );
+  }
+
+  Future<void> _confirmAndDeleteLektion(
+    BuildContext context,
+    WidgetRef ref,
+    Lektion lektion,
+  ) async {
+    final confirmed = await showGlassConfirmDialog(
+      context: context,
+      title: 'Delete Lektion ${lektion.number}?',
+      message:
+          'Are you sure you want to delete "Lektion ${lektion.number}: ${lektion.title}" and its ${lektion.vocabCount} vocab entr${lektion.vocabCount == 1 ? 'y' : 'ies'}? Your Leitner flashcards will stay safe.',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+
+    final result = await ref
+        .read(bookControllerProvider.notifier)
+        .deleteLektion(lektion.id);
+    if (!context.mounted) {
+      return;
+    }
+    result.when(
+      success: (_) {
+        unawaited(HapticFeedback.mediumImpact());
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted Lektion ${lektion.number}.')),
+        );
+      },
+      failure: (failure) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failure.message)));
+      },
+    );
+  }
 }
 
 class _BookSwitcherPill extends StatelessWidget {
@@ -524,6 +707,10 @@ class _BookSwitcherPill extends StatelessWidget {
           icon: const Icon(
             Icons.keyboard_arrow_down_rounded,
             color: AppColors.primaryAccent,
+          ),
+          hint: const Text(
+            'No books installed',
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           items: books
               .map(
@@ -600,44 +787,87 @@ class _AddBookIconButton extends StatelessWidget {
 }
 
 class _BookProgressHeader extends StatelessWidget {
-  const _BookProgressHeader({required this.book});
+  const _BookProgressHeader({
+    required this.book,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Book book;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return TranslucentListCard(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Text(
-                '${book.title} · ${book.cefrLevel}',
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${book.title} · ${book.cefrLevel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${book.completedCount}/${book.totalCount} Lektions',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
-              Text(
-                '${book.completedCount}/${book.totalCount} Lektions',
-                style: textTheme.labelMedium?.copyWith(
+              IconButton(
+                tooltip: 'Edit book',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 19,
                   color: AppColors.textSecondary,
                 ),
+                onPressed: onEdit,
+              ),
+              IconButton(
+                tooltip: 'Delete book',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 19,
+                  color: AppColors.error,
+                ),
+                onPressed: onDelete,
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: book.progress,
-              minHeight: 6,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.primaryAccent,
+          const SizedBox(height: AppSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: book.progress,
+                minHeight: 6,
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.primaryAccent,
+                ),
               ),
             ),
           ),
@@ -653,12 +883,14 @@ class _LektionRowCard extends StatelessWidget {
     required this.isCurrent,
     required this.onTap,
     required this.onToggleComplete,
+    required this.onDelete,
   });
 
   final Lektion lektion;
   final bool isCurrent;
   final VoidCallback onTap;
   final VoidCallback onToggleComplete;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -750,9 +982,61 @@ class _LektionRowCard extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.textSecondary,
+          PopupMenuButton<String>(
+            tooltip: 'Lektion options',
+            color: AppColors.surfaceElevated,
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+            onSelected: (value) {
+              if (value == 'toggle') {
+                onToggleComplete();
+              } else if (value == 'delete') {
+                onDelete();
+              }
+            },
+            itemBuilder: (_) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'toggle',
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      lektion.isCompleted
+                          ? Icons.radio_button_unchecked_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 18,
+                      color: AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      lektion.isCompleted
+                          ? 'Mark In Progress'
+                          : 'Mark Complete',
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'delete',
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: AppColors.error,
+                    ),
+                    SizedBox(width: AppSpacing.sm),
+                    Text(
+                      'Delete Lektion',
+                      style: TextStyle(color: AppColors.error),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

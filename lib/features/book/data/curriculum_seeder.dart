@@ -23,11 +23,13 @@ abstract final class CurriculumSeeder {
     return payloads;
   }
 
-  /// Seeds all JSON [rawJsonPacks] idempotently, preserving user progress flags.
+  /// Seeds all JSON [rawJsonPacks] idempotently, preserving user progress flags
+  /// and respecting any bundled books explicitly deleted by the user.
   static Future<Result<int>> seedRawJsonPacks(
     Database db,
     List<String> rawJsonPacks,
   ) async {
+    final dismissedKeys = await _loadDismissedBookKeys(db);
     var seededBooks = 0;
     for (final raw in rawJsonPacks) {
       final parsed = CurriculumBookPack.parseJsonString(raw);
@@ -38,6 +40,9 @@ abstract final class CurriculumSeeder {
               const ValidationFailure(message: 'Failed to parse book pack.'),
         );
       }
+      if (dismissedKeys.contains(pack.bookKey)) {
+        continue;
+      }
       final result = await upsertBookPack(db, pack, activateIfFirst: true);
       if (!result.isSuccess) {
         return Err<int>(result.failureOrNull!);
@@ -45,6 +50,21 @@ abstract final class CurriculumSeeder {
       seededBooks++;
     }
     return Success<int>(seededBooks);
+  }
+
+  static Future<Set<String>> _loadDismissedBookKeys(Database db) async {
+    try {
+      final rows = await db.query(
+        DatabaseSchema.dismissedBundledBooksTable,
+        columns: const <String>['book_key'],
+      );
+      return rows
+          .map((row) => (row['book_key'] as String? ?? '').trim())
+          .where((key) => key.isNotEmpty)
+          .toSet();
+    } catch (_) {
+      return const <String>{};
+    }
   }
 
   /// Inserts or updates [pack] inside [db] without duplicating books, Lektions,

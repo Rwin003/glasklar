@@ -386,6 +386,7 @@ class GeminiClient {
     String? systemInstruction,
     Map<String, Object?>? responseSchema,
     double temperature = 0.4,
+    int? maxOutputTokens,
     Duration? timeoutOverride,
     bool allowModelFallback = true,
     bool allowOverloadFallback = true,
@@ -401,6 +402,7 @@ class GeminiClient {
     final generationConfig = <String, Object?>{
       'responseMimeType': 'application/json',
       'temperature': temperature,
+      'maxOutputTokens': ?maxOutputTokens,
       'responseSchema': ?responseSchema,
     };
 
@@ -478,6 +480,7 @@ class GeminiClient {
               systemInstruction: systemInstruction,
               responseSchema: responseSchema,
               temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
               timeoutOverride: timeoutOverride,
               allowModelFallback: false,
               allowOverloadFallback: allowOverloadFallback,
@@ -522,6 +525,7 @@ class GeminiClient {
             systemInstruction: systemInstruction,
             responseSchema: responseSchema,
             temperature: temperature,
+            maxOutputTokens: maxOutputTokens,
             timeoutOverride: timeoutOverride,
             allowModelFallback: false,
             allowOverloadFallback: false,

@@ -14,6 +14,7 @@ abstract final class DatabaseSchema {
   static const String studySessionsTable = 'study_sessions';
   static const String weeklyExamsTable = 'weekly_exams';
   static const String weaknessesTable = 'weaknesses';
+  static const String dismissedBundledBooksTable = 'dismissed_bundled_books';
 
   /// SQLite expression matching `GermanTextNormalizer.normalize` for umlauts & `ß`.
   static String sqlNormalizeWordExpr(String column) {
@@ -27,7 +28,7 @@ abstract final class DatabaseSchema {
         '))';
   }
 
-  /// Core DDL for all tables and standard indexes (v5) — zero FTS5 dependency.
+  /// Core DDL for all tables and standard indexes (v6) — zero FTS5 dependency.
   static const List<String> coreCreateStatements = <String>[
     '''
     CREATE TABLE $booksTable (
@@ -128,6 +129,12 @@ abstract final class DatabaseSchema {
       description_fa TEXT NOT NULL,
       occurrence_count INTEGER NOT NULL DEFAULT 1,
       last_seen TEXT NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE IF NOT EXISTS $dismissedBundledBooksTable (
+      book_key TEXT PRIMARY KEY,
+      dismissed_at TEXT NOT NULL
     )
     ''',
   ];
@@ -299,6 +306,12 @@ abstract final class DatabaseSchema {
     await db.execute('''
       CREATE UNIQUE INDEX IF NOT EXISTS idx_book_vocab_lektion_word
       ON $bookVocabTable (lektion_id, LOWER(word), COALESCE(article, ''))
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $dismissedBundledBooksTable (
+        book_key TEXT PRIMARY KEY,
+        dismissed_at TEXT NOT NULL
+      )
     ''');
   }
 

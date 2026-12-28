@@ -212,7 +212,7 @@ class _RoleplayScreenState extends ConsumerState<RoleplayScreen> {
                                   unawaited(controller.sendTextMessage(value));
                                 },
                                 decoration: const InputDecoration(
-                                  hintText: 'Write in German or hold mic...',
+                                  hintText: 'Write in German or tap mic...',
                                   filled: false,
                                   border: InputBorder.none,
                                   enabledBorder: InputBorder.none,
@@ -224,13 +224,27 @@ class _RoleplayScreenState extends ConsumerState<RoleplayScreen> {
                                 ),
                               ),
                       ),
-                      if (!state.isRecording)
+                      if (!state.isRecording) ...<Widget>[
                         IconButton(
-                          tooltip: 'Send text',
+                          tooltip: 'Record voice',
                           icon: const Icon(
-                            Icons.send_rounded,
-                            color: AppColors.primaryAccent,
+                            Icons.mic_rounded,
+                            color: AppColors.textSecondary,
                           ),
+                          onPressed: state.isSending
+                              ? null
+                              : () {
+                                  unawaited(HapticFeedback.mediumImpact());
+                                  unawaited(controller.startVoiceRecording());
+                                },
+                        ),
+                        IconButton.filled(
+                          tooltip: 'Send text',
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.primaryAccent,
+                            foregroundColor: AppColors.background,
+                          ),
+                          icon: const Icon(Icons.send_rounded),
                           onPressed: state.isSending
                               ? null
                               : () {
@@ -239,32 +253,21 @@ class _RoleplayScreenState extends ConsumerState<RoleplayScreen> {
                                   unawaited(controller.sendTextMessage(text));
                                 },
                         ),
-                      IconButton.filled(
-                        tooltip: state.isRecording
-                            ? 'Stop & send audio'
-                            : 'Record voice',
-                        style: IconButton.styleFrom(
-                          backgroundColor: state.isRecording
-                              ? AppColors.error
-                              : AppColors.primaryAccent,
-                          foregroundColor: AppColors.background,
-                        ),
-                        icon: Icon(
-                          state.isRecording
-                              ? Icons.stop_rounded
-                              : Icons.mic_rounded,
-                        ),
-                        onPressed: state.isSending
-                            ? null
-                            : () {
-                                unawaited(HapticFeedback.mediumImpact());
-                                if (state.isRecording) {
+                      ] else
+                        IconButton.filled(
+                          tooltip: 'Stop & send audio',
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                            foregroundColor: AppColors.background,
+                          ),
+                          icon: const Icon(Icons.stop_rounded),
+                          onPressed: state.isSending
+                              ? null
+                              : () {
+                                  unawaited(HapticFeedback.mediumImpact());
                                   unawaited(controller.stopAndSendVoice());
-                                } else {
-                                  unawaited(controller.startVoiceRecording());
-                                }
-                              },
-                      ),
+                                },
+                        ),
                     ],
                   ),
                 ),

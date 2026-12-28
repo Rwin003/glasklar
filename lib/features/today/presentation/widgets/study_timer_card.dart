@@ -36,7 +36,10 @@ class StudyTimerCard extends ConsumerWidget {
         : (totalTodaySeconds / goalTargetSeconds).clamp(0.0, 1.0);
 
     return GlassCard(
-      padding: const EdgeInsets.all(AppSpacing.xl),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md + 2,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -60,7 +63,7 @@ class StudyTimerCard extends ConsumerWidget {
               ],
             ],
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: 14),
           // Main clock + daily goal ring
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -90,32 +93,35 @@ class StudyTimerCard extends ConsumerWidget {
                         AppDateUtils.formatDurationClock(
                           timerState.displaySeconds,
                         ),
-                        style: AppTypography.tabularClockStyle(fontSize: 44),
+                        style: AppTypography.tabularClockStyle(fontSize: 38),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.lg),
+              const SizedBox(width: AppSpacing.md),
               DailyGoalRing(
                 progress: progress,
+                size: 78,
+                strokeWidth: 6,
                 centerLabel: AppDateUtils.formatMinutesShort(totalTodaySeconds),
                 subtitleLabel: '/ ${dailyGoalMinutes}m',
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: 12),
           // Single-row category selector (Book, Vocab, More › glass menu)
           StudyCategorySelector(
             selectedCategory: snapshot.category,
             onSelected: controller.setCategory,
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: 14),
           // Primary controls
           Row(
             children: <Widget>[
               Expanded(
                 child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                   onPressed: snapshot.isRunning
                       ? controller.pause
                       : controller.start,
@@ -195,7 +201,7 @@ class _ModeToggle extends StatelessWidget {
               onTap: enabled ? () => onSelected(mode) : null,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? AppColors.primaryAccent.withValues(alpha: 0.22)

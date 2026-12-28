@@ -135,12 +135,12 @@ class StudySessionRepositoryImpl implements StudySessionRepository {
       if (books.isEmpty) {
         return const Success<ActiveBookSummary>(
           ActiveBookSummary(
-            bookTitle: 'Menschen A2.1',
-            bookLevel: 'A2.1',
-            lektionNumber: 1,
-            lektionTitle: 'Was für ein Mensch ist er?',
+            bookTitle: 'No active book',
+            bookLevel: '—',
+            lektionNumber: 0,
+            lektionTitle: 'Add or import a book to begin',
             completedCount: 0,
-            totalCount: 12,
+            totalCount: 0,
           ),
         );
       }
@@ -169,11 +169,10 @@ class StudySessionRepositoryImpl implements StudySessionRepository {
 
       return Success<ActiveBookSummary>(
         ActiveBookSummary(
-          bookTitle: book['title'] as String? ?? 'Menschen A2.1',
-          bookLevel: book['level'] as String? ?? 'A2.1',
-          lektionNumber: currentRow?['number'] as int? ?? 1,
-          lektionTitle:
-              currentRow?['title'] as String? ?? 'Was für ein Mensch ist er?',
+          bookTitle: book['title'] as String? ?? 'Book',
+          bookLevel: book['level'] as String? ?? '',
+          lektionNumber: currentRow?['number'] as int? ?? 0,
+          lektionTitle: currentRow?['title'] as String? ?? 'No Lektions yet',
           completedCount: completedCount,
           totalCount: lektions.length,
         ),
